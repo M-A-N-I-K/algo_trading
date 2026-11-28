@@ -17,8 +17,17 @@ import WeekdayHourHeatmap from "@/components/viz/WeekdayHourHeatmap";
 import HoldTimeScatter, { type HoldPoint } from "@/components/viz/HoldTimeScatter";
 import BreakdownTable from "@/components/viz/BreakdownTable";
 import RatioList from "@/components/viz/RatioList";
+import DailyPnlBars from "@/components/viz/DailyPnlBars";
+import { daysText, equityText, groupText, holdText, rText, timingText } from "@/components/viz/takeaways";
+import { accountById, profitLockUsd } from "@/lib/playbook/config";
 import { Panel, money } from "@/components/viz/shared";
 import {
+  dailyNet,
+  daysTakeaway,
+  gridTotals,
+  holdSplit,
+  rTakeaway,
+  type Limits,
   equitySeries,
   groupBy,
   holdMinutesOf,
@@ -60,7 +69,7 @@ interface FundingStats {
 }
 
 export default function DashboardPage() {
-  const { hiddenKpiCards, openTradeForm, handleDeleteTrade } = useDashboard();
+  const { hiddenKpiCards, openTradeForm, handleDeleteTrade, dailyLossLimit } = useDashboard();
   const { source, chooseSource, isCoinDcx, trades, coindcxTrades, symbols, error, empty, canModify, inspect } = useAccountTrades();
   const [period, setPeriod] = useState<PeriodKey>("all");
   const hidden = new Set(hiddenKpiCards);
@@ -71,24 +80,44 @@ export default function DashboardPage() {
     return trades.filter((t) => new Date(t.time).getTime() >= from);
   }, [trades, period]);
 
+  // A prop account's own daily stop and profit lock, cut on the firm's day;
+  // CoinDCX uses the daily loss limit from Settings and local days.
+  const account = isCoinDcx ? undefined : accountById(source);
+  const limits = useMemo<Limits>(
+    () =>
+      account
+        ? { dailyStop: (account.size * account.rules.dailyStopPct) / 100, profitLock: profitLockUsd(account) }
+        : { dailyStop: dailyLossLimit && dailyLossLimit > 0 ? dailyLossLimit : null, profitLock: null },
+    [account, dailyLossLimit],
+  );
+  const timeZone = account?.timeZone;
+
   const m = useMemo(() => {
     const holdPoints: HoldPoint[] = [];
     for (const t of filtered) {
       const minutes = holdMinutesOf(t);
       if (minutes != null) holdPoints.push({ id: t.id, minutes, net: t.pnl, symbol: t.symbol, side: t.side });
     }
+    const days = dailyNet(filtered, timeZone);
+    const grid = weekdayHourGrid(filtered);
+    const totals = gridTotals(grid);
     return {
+      days,
+      daysSaid: daysText(daysTakeaway(days, limits), limits),
+      rSaid: rText(rTakeaway(filtered)),
+      timingSaid: timingText(totals.byHour, totals.byWeekday),
+      holdSaid: holdText(holdSplit(holdPoints)),
       breakdown: pnlBreakdown(filtered),
       summary: summarize(filtered),
       equity: equitySeries(filtered),
       rBins: rHistogram(filtered),
-      grid: weekdayHourGrid(filtered),
+      grid,
       holdPoints,
       bySymbol: groupBy(filtered, (t) => t.symbol).sort((a, b) => b.count - a.count || a.net - b.net),
       bySide: groupBy(filtered, (t) => t.side).sort((a, b) => a.key.localeCompare(b.key)),
       byExit: groupBy(filtered, (t) => t.exitType ?? "unknown").sort((a, b) => b.count - a.count),
     };
-  }, [filtered]);
+  }, [filtered, timeZone, limits]);
 
   const fundingStats = useQuery({
     queryKey: ["coindcx-funding-stats"],
@@ -145,6 +174,7 @@ export default function DashboardPage() {
           <Panel
             className={show("ratios") ? "xl:col-span-8" : "xl:col-span-12"}
             title="Equity, before and after costs"
+            takeaway={equityText(m.equity)}
             note="Each step is one closed trade. The shaded gap is what fees and funding took from your price P&L."
           >
             <EquityChart series={m.equity} />
@@ -157,11 +187,27 @@ export default function DashboardPage() {
           </Panel>
         )}
 
+        {show("days") && (
+          <Panel
+            className="xl:col-span-12"
+            title="Day by day"
+            takeaway={m.daysSaid}
+            note={
+              limits.dailyStop || limits.profitLock
+                ? "Net P&L for each trading day. The dashed lines are your daily stop and profit lock: a bar past either is a day that kept trading after it should have stopped."
+                : "Net P&L for each trading day. Set a daily loss limit in Settings to draw it here."
+            }
+          >
+            <DailyPnlBars days={m.days} limits={limits} />
+          </Panel>
+        )}
+
         {show("rDistribution") && (
           <Panel
             className="xl:col-span-5"
             title="R-multiple distribution"
-            note="Net result divided by the amount risked at entry. Wide right tails pay for many small losses."
+            takeaway={m.rSaid}
+            note="Each trade's net result in units of what it risked at entry (R). Losses should stack at −1R; the bars right of 2R are what pay for them."
           >
             <RHistogram bins={m.rBins} avgR={m.summary.avgR} />
           </Panel>
@@ -171,20 +217,21 @@ export default function DashboardPage() {
           <Panel
             className={show("rDistribution") ? "xl:col-span-7" : "xl:col-span-12"}
             title="When you trade"
-            note="Net P&L by the weekday and hour each trade was opened."
+            takeaway={m.timingSaid}
+            note="Net P&L by the weekday and hour each trade was opened. Hover a square or a total for its numbers."
           >
             <WeekdayHourHeatmap cells={m.grid} />
           </Panel>
         )}
 
         {show("holdTime") && (
-          <Panel className="xl:col-span-7" title="Hold time and result" note="Each dot is a trade. Time is on a log scale.">
+          <Panel className="xl:col-span-7" title="Hold time and result" takeaway={m.holdSaid} note="Each dot is a trade: above the line won, below lost. Time is on a log scale.">
             <HoldTimeScatter points={m.holdPoints} />
           </Panel>
         )}
 
         {show("splits") && (
-          <Panel className={show("holdTime") ? "xl:col-span-5" : "xl:col-span-12"} title="Direction and exit">
+          <Panel className={show("holdTime") ? "xl:col-span-5" : "xl:col-span-12"} title="Direction and exit" takeaway={groupText(m.bySide, (k) => (k === "LONG" ? "Longs" : "Shorts"))}>
             <div className="space-y-6">
               <BreakdownTable
                 rows={m.bySide}
@@ -201,6 +248,7 @@ export default function DashboardPage() {
           <Panel
             className="xl:col-span-12"
             title="By symbol"
+            takeaway={groupText(m.bySymbol)}
             note="Price P&L, fees and funding for each market, so you can see which ones your costs eat."
           >
             <BreakdownTable rows={m.bySymbol} keyLabel="Symbol" />

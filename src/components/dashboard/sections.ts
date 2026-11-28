@@ -4,6 +4,7 @@
 export const DASHBOARD_SECTIONS = [
   { key: "equity", label: "Equity and drawdown" },
   { key: "ratios", label: "Key ratios" },
+  { key: "days", label: "Day by day" },
   { key: "rDistribution", label: "R-multiple distribution" },
   { key: "timing", label: "When you trade" },
   { key: "holdTime", label: "Hold time" },

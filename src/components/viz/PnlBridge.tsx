@@ -127,7 +127,11 @@ export default function PnlBridge({
               }`}
             >
               <div role="rowheader" className="min-w-0">
-                <p className={`text-sm ${isNet ? "font-semibold text-paper" : "text-paper"}`}>{step.label}</p>
+                <p className={`text-sm ${isNet ? "font-semibold text-paper" : "text-paper"}`}>
+                  {step.label}
+                  {/* On a phone the value sits here: beside the bar it would run off the screen. */}
+                  <span className="ml-2 sm:hidden">{money(step.value)}</span>
+                </p>
                 <p className="truncate text-xs text-fog">{step.detail}</p>
               </div>
               <div role="cell" className="relative h-9">
@@ -144,7 +148,7 @@ export default function PnlBridge({
                   }}
                 />
                 <span
-                  className={`absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-sm ${
+                  className={`absolute top-1/2 hidden -translate-y-1/2 whitespace-nowrap text-sm sm:block ${
                     isNet ? "font-semibold text-paper" : "text-paper"
                   }`}
                   style={

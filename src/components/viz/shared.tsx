@@ -61,12 +61,15 @@ export function TipRow({ label, value, swatch }: { label: string; value: ReactNo
 export function Panel({
   title,
   note,
+  takeaway,
   aside,
   children,
   className = "",
 }: {
   title: string;
   note?: ReactNode;
+  /** What the chart says for these trades, in one sentence: read before the chart. */
+  takeaway?: ReactNode;
   aside?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -76,7 +79,8 @@ export function Panel({
       <div className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div>
           <h2 className="font-display text-[17px] font-semibold tracking-[-0.01em] text-paper">{title}</h2>
-          {note && <p className="mt-0.5 max-w-[62ch] text-[13px] leading-snug text-fog">{note}</p>}
+          {takeaway && <p className="mt-1 max-w-[62ch] text-[15px] leading-snug text-paper/90">{takeaway}</p>}
+          {note && <p className="mt-1 max-w-[62ch] text-[13px] leading-snug text-fog">{note}</p>}
         </div>
         {aside}
       </div>
@@ -85,12 +89,14 @@ export function Panel({
   );
 }
 
-export function Legend({ items }: { items: { label: string; color: string; shape?: "dot" | "line" | "block" }[] }) {
+export function Legend({ items }: { items: { label: string; color: string; shape?: "dot" | "line" | "block" | "dash" }[] }) {
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fog">
       {items.map((item) => (
         <li key={item.label} className="flex items-center gap-1.5">
-          {item.shape === "line" ? (
+          {item.shape === "dash" ? (
+            <span className="inline-block h-0 w-3.5 border-t border-dashed" style={{ borderColor: item.color }} />
+          ) : item.shape === "line" ? (
             <span className="inline-block h-0.5 w-3.5 rounded-full" style={{ background: item.color }} />
           ) : item.shape === "block" ? (
             <span className="inline-block h-2.5 w-3.5 rounded-sm" style={{ background: item.color }} />

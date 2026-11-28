@@ -21,12 +21,12 @@
   --mist: #7f84a0; /* tertiary text, axes */
   --signal: #9db4ff; /* interactive accent: focus, active nav, links */
 
-  --gain: #2fa97f;
-  --gain-ink: #5fd6a6;
+  --gain: #21a3a8; /* teal, not green: red/green fails for deuteranopes (ΔE 5.2); this passes at 11.2 */
+  --gain-ink: #5ccfd0;
   --loss: #e8646a;
   --loss-ink: #ff8d91;
-  --fees: #c97f2c;
-  --fees-ink: #f0b261;
+  --fees: #ad8a1e; /* gold, apart from --loss under CVD */
+  --fees-ink: #e2bd56;
   --funding: #8f82f0;
   --funding-ink: #b8aeff;
 
@@ -131,14 +131,14 @@
   --color-blue-500: #6f86e8;
   --color-blue-600: #5268c8;
 
-  --color-emerald-300: #93e6c3;
-  --color-emerald-400: #5fd6a6;
-  --color-emerald-500: #2fa97f;
-  --color-emerald-600: #238a68;
-  --color-emerald-900: #123a2f;
-  --color-emerald-950: #0d271f;
-  --color-green-400: #5fd6a6;
-  --color-green-500: #2fa97f;
+  --color-emerald-300: #97e3e3;
+  --color-emerald-400: #5ccfd0;
+  --color-emerald-500: #21a3a8;
+  --color-emerald-600: #1a8489;
+  --color-emerald-900: #0f3739;
+  --color-emerald-950: #0b2628;
+  --color-green-400: #5ccfd0;
+  --color-green-500: #21a3a8;
 
   --color-rose-300: #ffb3b6;
   --color-rose-400: #ff8d91;
