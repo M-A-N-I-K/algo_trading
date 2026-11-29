@@ -110,6 +110,13 @@ export function Legend({ items }: { items: { label: string; color: string; shape
   );
 }
 
-export function EmptyState({ children }: { children: ReactNode }) {
+/** The message a chart shows without data. Given the chart's height, it takes that space so nothing below moves when data arrives. */
+export function EmptyState({ children, height }: { children: ReactNode; height?: number }) {
+  if (height)
+    return (
+      <div className="flex items-center justify-center px-4" style={{ height }}>
+        <p className="max-w-[48ch] text-center text-sm text-fog">{children}</p>
+      </div>
+    );
   return <p className="py-10 text-center text-sm text-fog">{children}</p>;
 }

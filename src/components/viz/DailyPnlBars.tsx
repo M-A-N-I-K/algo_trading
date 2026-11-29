@@ -73,7 +73,6 @@ export default function DailyPnlBars({ days, limits }: { days: DayRow[]; limits:
     };
   }
 
-  if (days.length === 0) return <EmptyState>Close a trade to see your days.</EmptyState>;
 
   const zero = geo?.y(0) ?? 0;
   // The limit's value sits on the axis, where no bar can cover it; the legend names it.
@@ -115,6 +114,7 @@ export default function DailyPnlBars({ days, limits }: { days: DayRow[]; limits:
         </div>
       )}
       <div ref={ref} className="relative" style={{ height: H }}>
+        {days.length === 0 && <EmptyState height={H}>Close a trade to see your days.</EmptyState>}
         {geo && (
           <svg width={width} height={H} role="img" aria-label={`Net P&L for each of ${days.length} trading days`} onMouseLeave={() => setHover(null)}>
             <line x1={PAD.left} x2={width - PAD.right} y1={zero} y2={zero} stroke="var(--mist)" strokeWidth={1} />

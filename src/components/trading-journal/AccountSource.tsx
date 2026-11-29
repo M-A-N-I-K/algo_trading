@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useDashboard, type Trade } from "@/components/trading-journal/DashboardContext";
 import { SelectInput } from "@/components/kit";
@@ -52,6 +52,8 @@ export function useAccountTrades() {
     queryKey: [ACCOUNT_TRADES_KEY, source],
     queryFn: () => fetchJson<Trade[]>(`/api/playbook/account-trades?account=${encodeURIComponent(source)}`),
     enabled: !isCoinDcx,
+    // While another account loads, keep showing the last one instead of an empty page that collapses and regrows.
+    placeholderData: keepPreviousData,
   });
   const trades = useMemo(() => (isCoinDcx ? coindcxTrades : (accountTrades.data ?? [])), [isCoinDcx, coindcxTrades, accountTrades.data]);
   const symbols = useMemo(() => Array.from(new Set(trades.map((t) => t.symbol))), [trades]);
@@ -64,7 +66,9 @@ export function useAccountTrades() {
     coindcxTrades,
     symbols,
     error: isCoinDcx ? null : accountTrades.error,
-    empty: !isCoinDcx && accountTrades.isSuccess && trades.length === 0,
+    empty: !isCoinDcx && accountTrades.isSuccess && !accountTrades.isPlaceholderData && trades.length === 0,
+    /** The trades shown are the previous account's, kept on screen while this one loads. */
+    stale: !isCoinDcx && accountTrades.isPlaceholderData,
     /** Journal trades are edited here; Playbook-logged trades on the Playbook page. */
     canModify: (t: Trade) => !isPlaybookRow(t),
     inspect: (t: Trade) => (isPlaybookRow(t) ? router.push("/playbook") : openNotes(t)),

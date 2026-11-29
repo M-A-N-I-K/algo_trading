@@ -32,7 +32,7 @@ export default function HoldTimeScatter({ points }: { points: HoldPoint[] }) {
   }, [points, width]);
 
   if (points.length === 0) {
-    return <EmptyState>Hold time appears for trades synced with an open time. Run a sync to backfill it.</EmptyState>;
+    return <EmptyState height={H}>Hold time appears for trades synced with an open time. Run a sync to backfill it.</EmptyState>;
   }
 
   let tip: TipState | null = null;

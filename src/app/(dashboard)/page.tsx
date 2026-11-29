@@ -70,7 +70,7 @@ interface FundingStats {
 
 export default function DashboardPage() {
   const { hiddenKpiCards, openTradeForm, handleDeleteTrade, dailyLossLimit } = useDashboard();
-  const { source, chooseSource, isCoinDcx, trades, coindcxTrades, symbols, error, empty, canModify, inspect } = useAccountTrades();
+  const { source, chooseSource, isCoinDcx, trades, coindcxTrades, symbols, error, empty, stale, canModify, inspect } = useAccountTrades();
   const [period, setPeriod] = useState<PeriodKey>("all");
   const hidden = new Set(hiddenKpiCards);
   const show = (key: DashboardSectionKey) => !hidden.has(key);
@@ -129,10 +129,7 @@ export default function DashboardPage() {
   });
   const openFunding = fundingStats.data?.openFunding ?? 0;
 
-  const recent = useMemo(
-    () => [...filtered].sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()).slice(0, 6),
-    [filtered],
-  );
+  const recent = useMemo(() => [...filtered].sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()).slice(0, 6), [filtered]);
 
   return (
     <div>
@@ -147,9 +144,7 @@ export default function DashboardPage() {
               type="button"
               aria-pressed={period === p.key}
               onClick={() => setPeriod(p.key)}
-              className={`rounded-[5px] px-3 py-1.5 text-sm transition-colors ${
-                period === p.key ? "bg-deck-2 text-paper" : "text-fog hover:text-paper"
-              }`}
+              className={`rounded-[5px] px-3 py-1.5 text-sm transition-colors ${period === p.key ? "bg-deck-2 text-paper" : "text-fog hover:text-paper"}`}
             >
               {p.label}
             </button>
@@ -167,124 +162,131 @@ export default function DashboardPage() {
         <AccountNotice error={error} empty={empty} />
       </div>
 
-      <PnlBridge breakdown={m.breakdown} summary={m.summary} fundingEvents={isCoinDcx ? fundingStats.data?.eventCount : undefined} />
+      {/* While another account loads, the last one stays in place, dimmed, so nothing collapses and regrows. */}
+      <div aria-busy={stale} className={`transition-opacity duration-200 ${stale ? "opacity-50" : ""}`}>
+        <PnlBridge breakdown={m.breakdown} summary={m.summary} fundingEvents={isCoinDcx ? fundingStats.data?.eventCount : undefined} />
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        {show("equity") && (
-          <Panel
-            className={show("ratios") ? "xl:col-span-8" : "xl:col-span-12"}
-            title="Equity, before and after costs"
-            takeaway={equityText(m.equity)}
-            note="Each step is one closed trade. The shaded gap is what fees and funding took from your price P&L."
-          >
-            <EquityChart series={m.equity} />
-          </Panel>
-        )}
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+          {show("equity") && (
+            <Panel
+              className={show("ratios") ? "xl:col-span-8" : "xl:col-span-12"}
+              title="Equity, before and after costs"
+              takeaway={equityText(m.equity)}
+              note="Each step is one closed trade. The shaded gap is what fees and funding took from your price P&L."
+            >
+              <EquityChart series={m.equity} />
+            </Panel>
+          )}
 
-        {show("ratios") && (
-          <Panel className={show("equity") ? "xl:col-span-4" : "xl:col-span-12"} title="Key ratios" note="All on net P&L, after fees and funding.">
-            <RatioList summary={m.summary} />
-          </Panel>
-        )}
+          {show("ratios") && (
+            <Panel className={show("equity") ? "xl:col-span-4" : "xl:col-span-12"} title="Key ratios" note="All on net P&L, after fees and funding.">
+              <RatioList summary={m.summary} />
+            </Panel>
+          )}
 
-        {show("days") && (
-          <Panel
-            className="xl:col-span-12"
-            title="Day by day"
-            takeaway={m.daysSaid}
-            note={
-              limits.dailyStop || limits.profitLock
-                ? "Net P&L for each trading day. The dashed lines are your daily stop and profit lock: a bar past either is a day that kept trading after it should have stopped."
-                : "Net P&L for each trading day. Set a daily loss limit in Settings to draw it here."
-            }
-          >
-            <DailyPnlBars days={m.days} limits={limits} />
-          </Panel>
-        )}
+          {show("days") && (
+            <Panel
+              className="xl:col-span-12"
+              title="Day by day"
+              takeaway={m.daysSaid}
+              note={
+                limits.dailyStop || limits.profitLock
+                  ? "Net P&L for each trading day. The dashed lines are your daily stop and profit lock: a bar past either is a day that kept trading after it should have stopped."
+                  : "Net P&L for each trading day. Set a daily loss limit in Settings to draw it here."
+              }
+            >
+              <DailyPnlBars days={m.days} limits={limits} />
+            </Panel>
+          )}
 
-        {show("rDistribution") && (
-          <Panel
-            className="xl:col-span-5"
-            title="R-multiple distribution"
-            takeaway={m.rSaid}
-            note="Each trade's net result in units of what it risked at entry (R). Losses should stack at −1R; the bars right of 2R are what pay for them."
-          >
-            <RHistogram bins={m.rBins} avgR={m.summary.avgR} />
-          </Panel>
-        )}
+          {show("rDistribution") && (
+            <Panel
+              className="xl:col-span-5"
+              title="R-multiple distribution"
+              takeaway={m.rSaid}
+              note="Each trade's net result in units of what it risked at entry (R). Losses should stack at −1R; the bars right of 2R are what pay for them."
+            >
+              <RHistogram bins={m.rBins} avgR={m.summary.avgR} />
+            </Panel>
+          )}
 
-        {show("timing") && (
-          <Panel
-            className={show("rDistribution") ? "xl:col-span-7" : "xl:col-span-12"}
-            title="When you trade"
-            takeaway={m.timingSaid}
-            note="Net P&L by the weekday and hour each trade was opened. Hover a square or a total for its numbers."
-          >
-            <WeekdayHourHeatmap cells={m.grid} />
-          </Panel>
-        )}
+          {show("timing") && (
+            <Panel
+              className={show("rDistribution") ? "xl:col-span-7" : "xl:col-span-12"}
+              title="When you trade"
+              takeaway={m.timingSaid}
+              note="Net P&L by the weekday and hour each trade was opened. Hover a square or a total for its numbers."
+            >
+              <WeekdayHourHeatmap cells={m.grid} />
+            </Panel>
+          )}
 
-        {show("holdTime") && (
-          <Panel className="xl:col-span-7" title="Hold time and result" takeaway={m.holdSaid} note="Each dot is a trade: above the line won, below lost. Time is on a log scale.">
-            <HoldTimeScatter points={m.holdPoints} />
-          </Panel>
-        )}
+          {show("holdTime") && (
+            <Panel
+              className="xl:col-span-7"
+              title="Hold time and result"
+              takeaway={m.holdSaid}
+              note="Each dot is a trade: above the line won, below lost. Time is on a log scale."
+            >
+              <HoldTimeScatter points={m.holdPoints} />
+            </Panel>
+          )}
 
-        {show("splits") && (
-          <Panel className={show("holdTime") ? "xl:col-span-5" : "xl:col-span-12"} title="Direction and exit" takeaway={groupText(m.bySide, (k) => (k === "LONG" ? "Longs" : "Shorts"))}>
-            <div className="space-y-6">
-              <BreakdownTable
-                rows={m.bySide}
-                keyLabel="Direction"
-                columns="compact"
-                labelOf={(k) => (k === "LONG" ? "Long" : "Short")}
-              />
-              <BreakdownTable rows={m.byExit} keyLabel="How it closed" columns="compact" labelOf={(k) => EXIT_LABELS[k] ?? k} />
+          {show("splits") && (
+            <Panel
+              className={show("holdTime") ? "xl:col-span-5" : "xl:col-span-12"}
+              title="Direction and exit"
+              takeaway={groupText(m.bySide, (k) => (k === "LONG" ? "Longs" : "Shorts"))}
+            >
+              <div className="space-y-6">
+                <BreakdownTable rows={m.bySide} keyLabel="Direction" columns="compact" labelOf={(k) => (k === "LONG" ? "Long" : "Short")} />
+                <BreakdownTable rows={m.byExit} keyLabel="How it closed" columns="compact" labelOf={(k) => EXIT_LABELS[k] ?? k} />
+              </div>
+            </Panel>
+          )}
+
+          {show("symbols") && (
+            <Panel
+              className="xl:col-span-12"
+              title="By symbol"
+              takeaway={groupText(m.bySymbol)}
+              note="Price P&L, fees and funding for each market, so you can see which ones your costs eat."
+            >
+              <BreakdownTable rows={m.bySymbol} keyLabel="Symbol" />
+            </Panel>
+          )}
+
+          {show("calendar") && (
+            <div className="xl:col-span-12">
+              <PnlCalendar key={source} trades={trades} onInspect={inspect} />
             </div>
-          </Panel>
-        )}
+          )}
 
-        {show("symbols") && (
-          <Panel
-            className="xl:col-span-12"
-            title="By symbol"
-            takeaway={groupText(m.bySymbol)}
-            note="Price P&L, fees and funding for each market, so you can see which ones your costs eat."
-          >
-            <BreakdownTable rows={m.bySymbol} keyLabel="Symbol" />
-          </Panel>
-        )}
+          {show("recent") && (
+            <Panel
+              className="xl:col-span-12"
+              title="Recent trades"
+              aside={
+                <Link href={isCoinDcx ? "/trades" : "/playbook"} className="text-sm text-signal hover:underline">
+                  {isCoinDcx ? "Open the journal" : "Open the Playbook"}
+                </Link>
+              }
+            >
+              <TradesTable
+                filteredTrades={recent}
+                symbols={symbols}
+                onEdit={(t) => openTradeForm(t)}
+                onDelete={handleDeleteTrade}
+                onInspect={inspect}
+                canModify={canModify}
+                isFullLog={false}
+              />
+            </Panel>
+          )}
 
-        {show("calendar") && (
           <div className="xl:col-span-12">
-            <PnlCalendar key={source} trades={trades} onInspect={inspect} />
+            <MarketInsightCard />
           </div>
-        )}
-
-        {show("recent") && (
-          <Panel
-            className="xl:col-span-12"
-            title="Recent trades"
-            aside={
-              <Link href={isCoinDcx ? "/trades" : "/playbook"} className="text-sm text-signal hover:underline">
-                {isCoinDcx ? "Open the journal" : "Open the Playbook"}
-              </Link>
-            }
-          >
-            <TradesTable
-              filteredTrades={recent}
-              symbols={symbols}
-              onEdit={(t) => openTradeForm(t)}
-              onDelete={handleDeleteTrade}
-              onInspect={inspect}
-              canModify={canModify}
-              isFullLog={false}
-            />
-          </Panel>
-        )}
-
-        <div className="xl:col-span-12">
-          <MarketInsightCard />
         </div>
       </div>
     </div>

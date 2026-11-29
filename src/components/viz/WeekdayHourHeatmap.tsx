@@ -10,6 +10,7 @@ const TOTAL_W = 128; // weekday totals to the right of the grid
 const CELL_GAP = 2;
 const HOUR_STRIP = 40; // hour totals under the grid
 const AXIS_H = 18;
+const ROW = 22; // fixed row height: the chart's height never depends on its width, so it can't jump once measured
 const MIN_W = 560; // narrower than this, the grid scrolls sideways instead of shrinking past legibility
 
 // Diverging: loss ↔ neutral ↔ gain. Intensity is sqrt-scaled so a single
@@ -42,7 +43,8 @@ export default function WeekdayHourHeatmap({ cells }: { cells: HeatCell[] }) {
 
   const step = Math.floor((width - LABEL_W - TOTAL_W) / 24);
   const cell = step - CELL_GAP;
-  const gridH = 7 * step;
+  const cellH = ROW - CELL_GAP;
+  const gridH = 7 * ROW;
   const h = gridH + 8 + HOUR_STRIP + AXIS_H;
   const gridRight = LABEL_W + 24 * step;
   const stripMid = gridH + 8 + HOUR_STRIP / 2;
@@ -55,7 +57,7 @@ export default function WeekdayHourHeatmap({ cells }: { cells: HeatCell[] }) {
     const c = hover.cell;
     tip = {
       x: LABEL_W + c.hour * step + cell / 2,
-      y: c.weekday * step,
+      y: c.weekday * ROW,
       content: (
         <>
           <p className="mb-1 text-paper">
@@ -81,7 +83,7 @@ export default function WeekdayHourHeatmap({ cells }: { cells: HeatCell[] }) {
   } else if (hover?.kind === "day") {
     tip = {
       x: totalsMid,
-      y: hover.s.key * step,
+      y: hover.s.key * ROW,
       content: (
         <>
           <p className="mb-1 text-paper">Every {DAYS[hover.s.key]}</p>
@@ -105,7 +107,7 @@ export default function WeekdayHourHeatmap({ cells }: { cells: HeatCell[] }) {
               onMouseLeave={() => setHover(null)}
             >
               {DAYS.map((d, wd) => (
-                <text key={d} x={0} y={wd * step + cell / 2} dy="0.32em" fontSize={11} fill="var(--mist)">
+                <text key={d} x={0} y={wd * ROW + cellH / 2} dy="0.32em" fontSize={11} fill="var(--mist)">
                   {d}
                 </text>
               ))}
@@ -113,9 +115,9 @@ export default function WeekdayHourHeatmap({ cells }: { cells: HeatCell[] }) {
                 <rect
                   key={`${c.weekday}-${c.hour}`}
                   x={LABEL_W + c.hour * step}
-                  y={c.weekday * step}
+                  y={c.weekday * ROW}
                   width={cell}
-                  height={cell}
+                  height={cellH}
                   rx={2}
                   fill={c.count ? cellColor(c.net, maxAbs) : "var(--deck-2)"}
                   fillOpacity={c.count ? 1 : 0.45}
@@ -132,11 +134,11 @@ export default function WeekdayHourHeatmap({ cells }: { cells: HeatCell[] }) {
                 const active = hover?.kind === "day" && hover.s.key === s.key;
                 return (
                   <g key={s.key} onMouseEnter={() => setHover({ kind: "day", s })}>
-                    <rect x={totalsX} y={s.key * step} width={width - totalsX} height={cell} fill="transparent" />
+                    <rect x={totalsX} y={s.key * ROW} width={width - totalsX} height={cellH} fill="transparent" />
                     {s.count > 0 && (
                       <rect
                         x={s.net >= 0 ? totalsMid : totalsMid - w}
-                        y={s.key * step + cell / 2 - 3}
+                        y={s.key * ROW + cellH / 2 - 3}
                         width={Math.max(1, w)}
                         height={6}
                         rx={2}
@@ -144,7 +146,7 @@ export default function WeekdayHourHeatmap({ cells }: { cells: HeatCell[] }) {
                         opacity={hover == null || active ? 1 : 0.55}
                       />
                     )}
-                    <text x={width} y={s.key * step + cell / 2} dy="0.32em" textAnchor="end" fontSize={11} fill={s.count ? "var(--fog)" : "var(--mist)"}>
+                    <text x={width} y={s.key * ROW + cellH / 2} dy="0.32em" textAnchor="end" fontSize={11} fill={s.count ? "var(--fog)" : "var(--mist)"}>
                       {s.count ? money(s.net, { digits: 0 }) : "–"}
                     </text>
                   </g>

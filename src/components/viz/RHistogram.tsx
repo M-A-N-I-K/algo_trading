@@ -19,7 +19,7 @@ export default function RHistogram({ bins, avgR }: { bins: HistogramBin[]; avgR:
   const total = bins.reduce((s, b) => s + b.count, 0);
 
   if (total === 0) {
-    return <EmptyState>Trades need a stop loss to have an R-multiple. Synced trades get one when the order had a stop attached.</EmptyState>;
+    return <EmptyState height={H}>Trades need a stop loss to have an R-multiple. Synced trades get one when the order had a stop attached.</EmptyState>;
   }
 
   const innerW = Math.max(0, width - PAD.left - PAD.right);
