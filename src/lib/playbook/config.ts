@@ -320,6 +320,9 @@ export function marketForSymbol(raw: string): { symbol: string; platformSymbol: 
   return CUSTOM_MARKETS.find((m) => m.symbol === key || m.platformSymbol === key || m.symbol === `${key}T`);
 }
 
+/** The name a prop account's platform shows for a market: XAUUSDT and XAUUSD are both "XAUUSD". Unknown symbols are kept as typed. */
+export const platformSymbolOf = (raw: string) => marketForSymbol(raw)?.platformSymbol ?? raw;
+
 export const CUSTOM_PREFIX = "custom:";
 export const customSetupId = (symbol: string) => `${CUSTOM_PREFIX}${symbol}`;
 export const isCustomSetupId = (id: string) => id.startsWith(CUSTOM_PREFIX);

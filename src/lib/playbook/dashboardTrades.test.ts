@@ -4,6 +4,7 @@ vi.mock("@/lib/db", () => ({ prisma: {} }));
 import type { PlaybookTrade } from "@prisma/client";
 import { grossOf, pnlBreakdown } from "@/lib/journal/metrics";
 import { isPlaybookRow, playbookToDashboardTrade } from "./dashboardTrades";
+import { platformSymbolOf } from "./config";
 
 const row = (over: Partial<PlaybookTrade> = {}): PlaybookTrade => ({
   id: "abc", userId: "u", accountId: "flex-10k", setupId: "ema833-zones:NAS100:5m", symbol: "NAS100", side: "SHORT", grade: "A", status: "CLOSED",
@@ -25,5 +26,16 @@ describe("playbookToDashboardTrade", () => {
   it("skips open trades and marks hand closes as manual", () => {
     expect(playbookToDashboardTrade(row({ status: "OPEN", pnl: null, exitTime: null }))).toBeNull();
     expect(playbookToDashboardTrade(row({ exitReason: "manual", commission: null, swap: null }))).toMatchObject({ exitType: "manual", fees: null, grossPnl: 48.5 });
+  });
+});
+
+describe("one name per market on a prop account", () => {
+  it("shows a Playbook trade under the platform's symbol, the same as a synced one", () => {
+    expect(playbookToDashboardTrade(row({ symbol: "XAUUSDT", setupId: "custom:XAUUSDT" }))!.symbol).toBe("XAUUSD");
+    expect(playbookToDashboardTrade(row({ symbol: "BTCUSDT", setupId: "custom:BTCUSDT" }))!.symbol).toBe("BTCUSD");
+    expect(platformSymbolOf("XAUUSD")).toBe("XAUUSD");
+    expect(platformSymbolOf("xauusd")).toBe("XAUUSD");
+    expect(platformSymbolOf("US100")).toBe(platformSymbolOf("NAS100"));
+    expect(platformSymbolOf("SOMETHING")).toBe("SOMETHING");
   });
 });

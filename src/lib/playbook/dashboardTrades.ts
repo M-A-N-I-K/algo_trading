@@ -1,11 +1,16 @@
 import type { PlaybookTrade, Trade as TradeRow } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { ChecklistItem, Trade } from "@/components/trading-journal/DashboardContext";
+import { platformSymbolOf } from "./config";
 
 // A funding account's closed trades in the dashboard's trade shape, so the
 // dashboard can show one prop account on its own instead of mixing it with
 // CoinDCX. Two sources: trades logged in the Playbook, and journal trades
 // linked to the account on the Trades page.
+//
+// Every trade shows the market under the platform's name, so gold is one
+// market (XAUUSD) whether it was logged in the Playbook (stored as the app's
+// XAUUSDT) or synced from MT5 (XAUUSD).
 
 const PLAYBOOK_PREFIX = "playbook:";
 export const isPlaybookRow = (id: string) => id.startsWith(PLAYBOOK_PREFIX);
@@ -23,7 +28,7 @@ export function playbookToDashboardTrade(t: PlaybookTrade): Trade | null {
     balanceAfter: 0,
     pnl: t.pnl,
     currency: "USD",
-    symbol: t.symbol,
+    symbol: platformSymbolOf(t.symbol),
     exchange: "PLAYBOOK",
     side: t.side === "SHORT" ? "SHORT" : "LONG",
     quantity: t.quantity,
@@ -46,6 +51,7 @@ export function playbookToDashboardTrade(t: PlaybookTrade): Trade | null {
 function journalToDashboardTrade(t: TradeRow): Trade {
   return {
     ...t,
+    symbol: platformSymbolOf(t.symbol),
     time: t.time.toISOString(),
     openedAt: t.openedAt?.toISOString() ?? null,
     balanceBefore: t.balanceBefore ?? 0,
