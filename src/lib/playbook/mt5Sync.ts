@@ -1,5 +1,6 @@
 import type { Mt5Position } from "@/lib/mt5/report";
-import { lotUnits, marketForSymbol } from "./config";
+import { market as marketOf, sameMarket } from "@/lib/markets/market";
+import { lotUnits } from "./config";
 import { usdPerUnitMove } from "./rules";
 
 // How MT5 positions land in the Playbook journal. Pure: sync.ts reads the
@@ -47,10 +48,10 @@ export function planSync(login: string, positions: readonly Mt5Position[], trade
   const steps: SyncStep[] = [];
 
   for (const p of [...positions].sort((a, b) => a.openTime.getTime() - b.openTime.getTime())) {
-    const market = marketForSymbol(p.symbol);
+    const market = marketOf(p.symbol);
     const done = synced.get(p.positionId);
     if (done) {
-      steps.push({ kind: "update", tradeId: done.id, position: p, symbol: market?.symbol ?? done.symbol });
+      steps.push({ kind: "update", tradeId: done.id, position: p, symbol: market?.key ?? done.symbol });
       continue;
     }
     if (!market) {
@@ -62,7 +63,7 @@ export function planSync(login: string, positions: readonly Mt5Position[], trade
     let best: LoggedTrade | null = null;
     let bestScore = Infinity;
     for (const t of free) {
-      if (claimed.has(t.id) || t.symbol !== market.symbol || t.side !== p.side) continue;
+      if (claimed.has(t.id) || !sameMarket(t.symbol, market.key) || t.side !== p.side) continue;
       const off = Math.abs(t.entryTime - open);
       if (off > MATCH_WINDOW_MS) continue;
       const score = off + (sameLots(t.lots, p.volume) ? 0 : 10 * 60_000);
@@ -73,18 +74,18 @@ export function planSync(login: string, positions: readonly Mt5Position[], trade
     }
     if (best) {
       claimed.add(best.id);
-      steps.push({ kind: "link", tradeId: best.id, position: p, symbol: market.symbol });
+      steps.push({ kind: "link", tradeId: best.id, position: p, symbol: market.key });
       continue;
     }
     // Trades-page trades only know their close, to the minute.
     const close = p.closeTime?.getTime();
-    const j = close === undefined ? -1 : journal.findIndex((x, i) => !usedJournal.has(i) && marketForSymbol(x.symbol)?.symbol === market.symbol && x.side === p.side && sameLots(x.lots, p.volume) && Math.abs(x.exitTime - close) <= MATCH_WINDOW_MS);
+    const j = close === undefined ? -1 : journal.findIndex((x, i) => !usedJournal.has(i) && sameMarket(x.symbol, market.key) && x.side === p.side && sameLots(x.lots, p.volume) && Math.abs(x.exitTime - close) <= MATCH_WINDOW_MS);
     if (j >= 0) {
       usedJournal.add(j);
       steps.push({ kind: "skip", position: p, why: "on-trades-page" });
       continue;
     }
-    steps.push({ kind: "create", position: p, symbol: market.symbol });
+    steps.push({ kind: "create", position: p, symbol: market.key });
   }
   return steps;
 }

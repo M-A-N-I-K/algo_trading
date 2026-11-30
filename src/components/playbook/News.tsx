@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Callout, EmptyState, Panel, Segmented } from "@/components/kit";
 import { fetchJson } from "@/lib/apiClient";
 import { NEWS_WINDOW_MS, newsClash, newsCurrencies, nextHighImpact, type Catalyst } from "@/lib/news/catalysts";
-import { marketForSymbol } from "@/lib/playbook/config";
+import { platformName } from "@/lib/markets/market";
 import { cn } from "@/lib/utils";
 
 // This week's economic calendar beside the Playbook's "No high-impact news"
@@ -52,7 +52,6 @@ function shortRelative(ms: number) {
   return ms >= 0 ? `in ${text}` : `${text} ago`;
 }
 
-const platformName = (symbol: string) => marketForSymbol(symbol)?.platformSymbol ?? symbol;
 
 const localDay = (t: number) => new Date(t).toDateString();
 function dayLabel(t: number, now: number) {

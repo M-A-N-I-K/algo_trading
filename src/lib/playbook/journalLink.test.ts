@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Trade } from "@prisma/client";
-import { marketForSymbol } from "./config";
+import { market } from "@/lib/markets/market";
 import { journalToEntry, linkedRisk, parsePlaybookAccountId } from "./journalLink";
 import { accountStatus } from "./rules";
 import { PLAYBOOK_ACCOUNTS } from "./config";
@@ -15,12 +15,12 @@ const trade = (over: Partial<Trade>): Trade => ({
 
 describe("journal trades linked to a prop account", () => {
   it("finds the market however the symbol is typed", () => {
-    expect(marketForSymbol("btcusd")?.symbol).toBe("BTCUSDT");
-    expect(marketForSymbol("XAUUSD")?.symbol).toBe("XAUUSDT");
-    expect(marketForSymbol("XTIUSD")?.symbol).toBe("USOIL");
-    expect(marketForSymbol("US100")?.platformSymbol).toBe("NDX100");
-    expect(marketForSymbol("EUR/USD")?.symbol).toBe("EURUSD");
-    expect(marketForSymbol("DOGEUSD")).toBeUndefined();
+    expect(market("btcusd")?.key).toBe("BTCUSDT");
+    expect(market("XAUUSD")?.key).toBe("XAUUSDT");
+    expect(market("XTIUSD")?.key).toBe("USOIL");
+    expect(market("US100")?.platform).toBe("NDX100");
+    expect(market("EUR/USD")?.key).toBe("EURUSD");
+    expect(market("DOGEUSD")).toBeUndefined();
   });
   it("reads quantity as platform lots for risk", () => {
     // 0.1 lot of gold is 10 oz: a $10 stop risks $100.

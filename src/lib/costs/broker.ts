@@ -18,6 +18,8 @@
 import { lotUnits as playbookLotUnits } from "@/lib/playbook/config";
 import { specUsdPerUnitMove } from "@/lib/mt5/specs";
 
+import { platformName } from "@/lib/markets/market";
+
 export const COST_SOURCE =
   "Commission measured from your MT5 report (Broker-SIM1, 25 trades, 4–9 Nov 2026); spreads are estimates until replaced with MT5's Market Watch values.";
 
@@ -27,12 +29,7 @@ export type CommissionRule =
   | { kind: "none"; measured: boolean };
 
 // App and data-feed names → the platform's symbol.
-export function platformSymbol(symbol: string): string {
-  const s = symbol.toUpperCase().replace(/USDT$/, "USD");
-  if (s === "NAS100" || s === "US100" || s === "USTEC") return "NDX100";
-  if (s === "US500") return "SPX500";
-  return s;
-}
+export const platformSymbol = platformName;
 
 const isMetal = (p: string) => p.startsWith("XAU") || p.startsWith("XAG");
 const isCrypto = (p: string) => p === "BTCUSD" || p === "ETHUSD";

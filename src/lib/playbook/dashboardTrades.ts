@@ -1,7 +1,7 @@
 import type { PlaybookTrade, Trade as TradeRow } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { ChecklistItem, Trade } from "@/components/trading-journal/DashboardContext";
-import { platformSymbolOf } from "./config";
+import { platformName } from "@/lib/markets/market";
 
 // A funding account's closed trades in the dashboard's trade shape, so the
 // dashboard can show one prop account on its own instead of mixing it with
@@ -28,7 +28,7 @@ export function playbookToDashboardTrade(t: PlaybookTrade): Trade | null {
     balanceAfter: 0,
     pnl: t.pnl,
     currency: "USD",
-    symbol: platformSymbolOf(t.symbol),
+    symbol: platformName(t.symbol),
     exchange: "PLAYBOOK",
     side: t.side === "SHORT" ? "SHORT" : "LONG",
     quantity: t.quantity,
@@ -51,7 +51,7 @@ export function playbookToDashboardTrade(t: PlaybookTrade): Trade | null {
 function journalToDashboardTrade(t: TradeRow): Trade {
   return {
     ...t,
-    symbol: platformSymbolOf(t.symbol),
+    symbol: platformName(t.symbol),
     time: t.time.toISOString(),
     openedAt: t.openedAt?.toISOString() ?? null,
     balanceBefore: t.balanceBefore ?? 0,

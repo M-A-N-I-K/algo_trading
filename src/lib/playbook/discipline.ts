@@ -1,3 +1,4 @@
+import { sameMarket } from "@/lib/markets/market";
 import { activeSetupById, customSetup, type PlaybookAccount } from "./config";
 import { isLoss, platformDay, riskBudget, type JournalEntry } from "./rules";
 import { MAX_TRADES_PER_DAY, PLAYBOOK_ACCOUNTS, profitLockUsd } from "./config";
@@ -104,7 +105,7 @@ export function evaluateAutoRules(day: string, entries: JournalEntry[], accounts
 
   // no-revenge
   const revenge = todays.filter((b) => entries.some((a) =>
-    a.id !== b.id && a.symbol === b.symbol && isLoss(a) && a.exitTime !== null && a.exitTime <= b.entryTime &&
+    a.id !== b.id && sameMarket(a.symbol, b.symbol) && isLoss(a) && a.exitTime !== null && a.exitTime <= b.entryTime &&
     (b.entryTime - a.exitTime < HOUR || (a.side !== b.side && dayOf(a.exitTime) === day))));
   results.push(revenge.length
     ? { id: "no-revenge", status: "broken", detail: `${revenge.length} ${revenge.length === 1 ? "re-entry" : "re-entries"} after a loss (${[...new Set(revenge.map(marketOf))].join(", ")})` }

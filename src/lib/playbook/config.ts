@@ -1,3 +1,4 @@
+import { MARKETS, marketKey } from "@/lib/markets/market";
 import { specFor } from "@/lib/mt5/specs";
 
 // The playbook: the only setups these accounts trade, and the rules around
@@ -305,23 +306,7 @@ export const PLAYBOOK_SIGNALS_PER_WEEK = PLAYBOOK_SETUPS.reduce((a, s) => a + s.
 export const PLAYBOOK_SETUP_IDS: ReadonlySet<string> = new Set(PLAYBOOK_SETUPS.map((s) => s.id));
 // Markets a custom trade (one that isn't a playbook setup) can be logged on:
 // every market the accounts trade. App data symbol, then the platform's name.
-export const CUSTOM_MARKETS: readonly { symbol: string; platformSymbol: string }[] = [
-  ["XAUUSDT", "XAUUSD"], ["XAGUSDT", "XAGUSD"], ["BTCUSDT", "BTCUSD"], ["ETHUSDT", "ETHUSD"],
-  ["NAS100", "NDX100"], ["SPX500", "SPX500"], ["FTSE100", "FTSE100"], ["UKOIL", "UKOIL"], ["USOIL", "USOIL"],
-  ["EURUSD", "EURUSD"], ["GBPUSD", "GBPUSD"], ["USDJPY", "USDJPY"], ["AUDUSD", "AUDUSD"], ["USDCAD", "USDCAD"],
-  ["USDCHF", "USDCHF"], ["NZDUSD", "NZDUSD"], ["EURJPY", "EURJPY"], ["GBPAUD", "GBPAUD"],
-].map(([symbol, platformSymbol]) => ({ symbol, platformSymbol }));
-
-const MARKET_ALIASES: Record<string, string> = { US100: "NAS100", USTEC: "NAS100", NDX100: "NAS100", US500: "SPX500", UK100: "FTSE100", BRENT: "UKOIL", WTI: "USOIL", XTIUSD: "USOIL", USOUSD: "USOIL" };
-/** The market behind a symbol as typed in the journal (BTCUSD, XAUUSD, NDX100, ETHUSDT…). */
-export function marketForSymbol(raw: string): { symbol: string; platformSymbol: string } | undefined {
-  const s = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const key = MARKET_ALIASES[s] ?? s;
-  return CUSTOM_MARKETS.find((m) => m.symbol === key || m.platformSymbol === key || m.symbol === `${key}T`);
-}
-
-/** The name a prop account's platform shows for a market: XAUUSDT and XAUUSD are both "XAUUSD". Unknown symbols are kept as typed. */
-export const platformSymbolOf = (raw: string) => marketForSymbol(raw)?.platformSymbol ?? raw;
+export const CUSTOM_MARKETS: readonly { symbol: string; platformSymbol: string }[] = MARKETS.map((m) => ({ symbol: m.key, platformSymbol: m.platform }));
 
 export const CUSTOM_PREFIX = "custom:";
 export const customSetupId = (symbol: string) => `${CUSTOM_PREFIX}${symbol}`;
@@ -359,17 +344,17 @@ export const activeSetupById = (id: string) => PLAYBOOK_SETUPS.find((s) => s.id 
 // Contract size of one lot on the platform, in units of the base asset.
 // Standard MT5 specs; check your platform's symbol specification.
 export function lotUnits(symbol: string): number {
-  const s = symbol.toUpperCase();
+  const s = marketKey(symbol);
   // Index CFDs, measured from the MT5 report's P&L: 0.01 lot of NDX100 lost
   // $14.59 on a 72.93-point move, 0.01 of SPX500 $4.52 on 9.03 points.
-  if (s === "NAS100" || s === "NDX100" || s === "US100" || s === "USTEC") return 20;
-  if (s === "SPX500" || s === "US500") return 50;
+  if (s === "NAS100") return 20;
+  if (s === "SPX500") return 50;
   // WTI crude, measured from the MT5 history: 0.10 lot made $68.00 on a
   // 0.680 move (2026-11-23), so a lot is 1,000 barrels.
   if (s === "USOIL") return 1000;
-  if (symbol.startsWith("XAU")) return 100; // ounces
-  if (symbol.startsWith("XAG")) return 5000; // ounces
-  if (symbol.startsWith("BTC") || symbol.startsWith("ETH")) return 1; // coins
+  if (s.startsWith("XAU")) return 100; // ounces
+  if (s.startsWith("XAG")) return 5000; // ounces
+  if (s.startsWith("BTC") || s.startsWith("ETH")) return 1; // coins
   // FTSE 100 and Brent: no measured size, so from the MT5 terminal's own
   // symbol spec (PB_BarFeed sends it). Unknown until it has.
   if (s === "FTSE100" || s === "UKOIL") return specFor(s)?.contract ?? NaN;

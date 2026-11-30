@@ -1,6 +1,7 @@
 import type { Trade } from "@prisma/client";
 import { appError } from "@/lib/errors";
-import { accountById, customSetupId, lotUnits, marketForSymbol, PLAYBOOK_ACCOUNTS } from "./config";
+import { market } from "@/lib/markets/market";
+import { accountById, customSetupId, lotUnits, PLAYBOOK_ACCOUNTS } from "./config";
 import { usdPerUnitMove, type JournalEntry } from "./rules";
 
 // Trades logged on the Trades page can be linked to a prop account
@@ -22,22 +23,22 @@ export function parsePlaybookAccountId(v: unknown): string | null {
  * the platform's lots (0.1 lot of gold is 10 oz, not 0.1 oz).
  */
 export function linkedRisk(symbol: string, entry: number, stop: number | null, lots: number): number | null {
-  const m = marketForSymbol(symbol);
+  const m = market(symbol);
   if (!m || stop === null || !(lots > 0)) return null;
-  const risk = Math.abs(entry - stop) * usdPerUnitMove(m.symbol, stop) * lots * lotUnits(m.symbol);
+  const risk = Math.abs(entry - stop) * usdPerUnitMove(m.key, stop) * lots * lotUnits(m.key);
   return Number.isFinite(risk) && risk > 0 ? risk : null;
 }
 
 /** A linked journal trade as a closed Playbook entry. */
 export function journalToEntry(t: Trade): JournalEntry | null {
   if (!t.playbookAccountId) return null;
-  const m = marketForSymbol(t.symbol);
+  const m = market(t.symbol);
   const risk = linkedRisk(t.symbol, t.entryPrice, t.stopLoss, t.quantity) ?? t.initialRiskAmount ?? 0;
   return {
     id: `journal:${t.id}`,
     accountId: t.playbookAccountId,
-    setupId: m ? customSetupId(m.symbol) : `journal:${t.symbol}`,
-    symbol: m?.symbol ?? t.symbol,
+    setupId: m ? customSetupId(m.key) : `journal:${t.symbol}`,
+    symbol: m?.key ?? t.symbol,
     side: t.side === "SHORT" ? "SHORT" : "LONG",
     grade: null,
     status: "CLOSED",
@@ -45,7 +46,7 @@ export function journalToEntry(t: Trade): JournalEntry | null {
     entryPrice: t.entryPrice,
     stopLoss: t.stopLoss ?? t.entryPrice,
     takeProfit: null,
-    quantity: m ? t.quantity * lotUnits(m.symbol) : t.quantity,
+    quantity: m ? t.quantity * lotUnits(m.key) : t.quantity,
     lots: t.quantity,
     riskAmount: risk,
     // Not checked against the playbook's rules when it was taken.

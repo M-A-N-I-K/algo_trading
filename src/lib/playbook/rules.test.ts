@@ -277,6 +277,11 @@ describe("pre-trade checks", () => {
     const longJpy = entry({ setupId: JPY_LR, side: "LONG" });
     expect(status(preTradeChecks(plan({ setupId: EUR_LR, side: "SHORT", entry: 1.1, stop: 1.102, target: 1.094 }), [longJpy]), "overlap")).toBe("fail");
   });
+  it("sees an MT5-spelled trade as the same market", () => {
+    const check = preTradeChecks(plan({ setupId: BTC_MTF, entry: 73000, stop: 72500, target: 74000 }), [entry({ setupId: BTC_MTF, symbol: "BTCUSD" })]).find((c) => c.id === "overlap");
+    expect(check?.status).toBe("fail");
+    expect(check?.detail).toBe("Already long BTCUSD.");
+  });
   it("fails after the daily stop and when the worst case would breach the firm's limits", () => {
     expect(status(preTradeChecks(plan(), [closed(-100)]), "daily-stop")).toBe("fail");
     // −$90 closed today and $100 open at risk: one more $25 loss reaches −$215, past the $200 limit.

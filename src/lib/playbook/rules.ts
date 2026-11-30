@@ -1,4 +1,5 @@
 import { isForex } from "@/lib/markets/yahoo";
+import { market, marketKey, platformName, sameMarket } from "@/lib/markets/market";
 import { usdPerUnitMove } from "@/lib/costs/broker";
 import { specFor } from "@/lib/mt5/specs";
 import type { LatestSignal } from "@/lib/signals/scan";
@@ -258,10 +259,11 @@ export function sizePosition(symbol: string, entry: number, stop: number, riskAm
  * bet on the dollar (long EUR/USD = short USD = long USD/JPY's opposite).
  */
 export function exposureKeys(symbol: string, side: Side): string[] {
-  const s = symbol.toUpperCase();
-  if (s.startsWith("BTC") || s.startsWith("ETH")) return [`crypto ${side === "LONG" ? "long" : "short"}`];
-  if (s.startsWith("XAU") || s.startsWith("XAG")) return [`metals ${side === "LONG" ? "long" : "short"}`];
-  if (isForex(s)) {
+  const s = marketKey(symbol);
+  const kind = market(s)?.kind;
+  if (kind === "crypto") return [`crypto ${side === "LONG" ? "long" : "short"}`];
+  if (kind === "metal") return [`metals ${side === "LONG" ? "long" : "short"}`];
+  if (kind === "forex" || isForex(s)) {
     const usdLong = s.startsWith("USD") ? side === "LONG" : side === "SHORT";
     return [`USD ${usdLong ? "long" : "short"}`];
   }
@@ -363,11 +365,11 @@ export function preTradeChecks(plan: TradePlan, entries: JournalEntry[], account
   add("slots", "A free slot", open.length < rules.maxOpen, `${open.length} of ${rules.maxOpen} trades open`);
 
   if (symbol) {
-    const sameMarket = open.find((e) => e.symbol === symbol);
+    const same = open.find((e) => sameMarket(e.symbol, symbol));
     const keys = exposureKeys(symbol, plan.side);
-    const overlap = open.find((e) => e.symbol !== symbol && exposureKeys(e.symbol, e.side).some((k) => keys.includes(k)));
-    if (sameMarket) add("overlap", "Not doubling up", false, `Already ${sameMarket.side.toLowerCase()} ${setupById(sameMarket.setupId)?.platformSymbol ?? sameMarket.symbol}.`);
-    else if (overlap) add("overlap", "Not doubling up", false, `Same bet (${keys[0]}) as the open ${overlap.side.toLowerCase()} on ${setupById(overlap.setupId)?.platformSymbol ?? overlap.symbol}.`);
+    const overlap = open.find((e) => !sameMarket(e.symbol, symbol) && exposureKeys(e.symbol, e.side).some((k) => keys.includes(k)));
+    if (same) add("overlap", "Not doubling up", false, `Already ${same.side.toLowerCase()} ${platformName(same.symbol)}.`);
+    else if (overlap) add("overlap", "Not doubling up", false, `Same bet (${keys[0]}) as the open ${overlap.side.toLowerCase()} on ${platformName(overlap.symbol)}.`);
     else add("overlap", "Not doubling up", true, `No open trade is the same bet (${keys[0]})`);
   }
 
