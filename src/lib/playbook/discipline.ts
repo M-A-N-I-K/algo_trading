@@ -20,8 +20,8 @@ export interface DisciplineRule {
 }
 
 export const DISCIPLINE_RULES: readonly DisciplineRule[] = [
-  { id: "loss-limit", kind: "auto", label: "No trade after the loss limit or the daily stop", why: "Flex: 2 losses. Pro: 1 loss. Once an account is stopped for the day, close it." },
-  { id: "day-limits", kind: "auto", label: `Stop at the profit lock; at most ${MAX_TRADES_PER_DAY} trades`, why: `Done at 3R of profit: ${PLAYBOOK_ACCOUNTS.map((a) => `${a.shortName} +$${profitLockUsd(a)}`).join(", ")}. ${MAX_TRADES_PER_DAY} trades a day across both accounts.` },
+  { id: "loss-limit", kind: "auto", label: "No trade after the loss limit or the daily stop", why: `${PLAYBOOK_ACCOUNTS.map((a) => `${a.shortName}: done after ${a.rules.maxLossesPerDay} ${a.rules.maxLossesPerDay === 1 ? "loss" : "losses"}`).join(". ")}. Once an account is stopped for the day, close it.` },
+  { id: "day-limits", kind: "auto", label: "Stop at the profit lock and the trade caps", why: `Done at 3R of profit: ${PLAYBOOK_ACCOUNTS.map((a) => `${a.shortName} +$${profitLockUsd(a)}`).join(", ")}. ${PLAYBOOK_ACCOUNTS.filter((a) => a.rules.maxTradesPerDay < MAX_TRADES_PER_DAY).map((a) => `${a.shortName}: ${a.rules.maxTradesPerDay} trades a day. `).join("")}${MAX_TRADES_PER_DAY} trades a day across both accounts.` },
   { id: "no-revenge", kind: "auto", label: "No re-entry within an hour of a loss", why: "And never flip direction in the same market on the same day after a loss." },
   { id: "right-size", kind: "auto", label: "Risk no more than the plan's size", why: "The Playbook's A/B risk times the setup's scale (8/33 setups: a quarter). Your own trades: the account's A risk, or B if graded B." },
   { id: "logged-first", kind: "auto", label: "Logged in the Playbook before entry", why: "Trades logged afterwards on the Trades page skip the pre-trade checks." },
@@ -32,15 +32,15 @@ export const DISCIPLINE_RULES: readonly DisciplineRule[] = [
 
 /** This week's goals and limits, shown above the checklist. */
 export const WEEK_PLAN = {
-  weekOf: "2026-11-23",
+  weekOf: "2026-12-07",
   goals: [
-    "Flex: stop after 2 losses. Pro: stop after 1 loss. At most 3 losing trades a day.",
-    `Profit lock: Flex done at +$100, Pro at +$50. At most ${MAX_TRADES_PER_DAY} trades a day across both.`,
-    "Risk: Flex up to $50 a trade, Pro $25, with the stop on the platform before entry.",
-    "Gold and NAS100 first; BTC only with a target 2R or more away (costs ate it last week).",
+    "Flex: at most 2 trades a day, done after 1 loss. Pro: done after 1 loss.",
+    "Risk set before the chart: Flex $50, Pro $25. One entry per idea: never add to a trade that's going against you.",
+    "After a loss, 30 minutes away from the screen. No entries 30 minutes either side of high-impact news.",
+    "No new trades after 18:00 platform time (21:30 IST): since 10 Nov they lost 9R across both accounts.",
   ],
   // No new trades on an account whose balance is below its line.
-  stopLines: { "pro-5k": 4850 } as Record<string, number>,
+  stopLines: { "pro-5k": 4850, "flex-10k": 9200 } as Record<string, number>,
 };
 
 export const STREAK_MILESTONES = [5, 10, 20, 50, 100] as const;
@@ -99,8 +99,11 @@ export function evaluateAutoRules(day: string, entries: JournalEntry[], accounts
     return pnl >= profitLockUsd(a);
   });
   const overCap = Math.max(0, todays.length - MAX_TRADES_PER_DAY);
-  results.push(pastLock.length || overCap
-    ? { id: "day-limits", status: "broken", detail: [pastLock.length && `${plural(pastLock.length, "trade")} after the profit lock`, overCap && `${todays.length} trades, ${MAX_TRADES_PER_DAY} allowed`].filter(Boolean).join("; ") }
+  const overAccount = accounts
+    .map((a) => ({ a, n: todays.filter((e) => e.accountId === a.id).length }))
+    .filter(({ a, n }) => n > a.rules.maxTradesPerDay);
+  results.push(pastLock.length || overCap || overAccount.length
+    ? { id: "day-limits", status: "broken", detail: [pastLock.length && `${plural(pastLock.length, "trade")} after the profit lock`, overCap && `${todays.length} trades, ${MAX_TRADES_PER_DAY} allowed`, ...overAccount.map(({ a, n }) => `${a.shortName}: ${n} trades, ${a.rules.maxTradesPerDay} allowed`)].filter(Boolean).join("; ") }
     : { id: "day-limits", status: "kept", detail: `${plural(todays.length, "trade")} of ${MAX_TRADES_PER_DAY}` });
 
   // no-revenge

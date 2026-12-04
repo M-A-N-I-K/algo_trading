@@ -36,6 +36,7 @@ export function dayVerdict(me: AccountDay, all: readonly AccountDay[]): DayVerdi
       tone: "loss",
     };
   if (s.profitLockHit) return { word: "Locked", line: `Done for today: up ${usd(s.todayPnl)}, past the ${usd(s.profitLock)} lock.`, tone: "gain" };
+  if (s.tradesToday >= k.maxTradesPerDay) return { word: "Done", line: `Done for today: ${s.tradesToday} of ${k.maxTradesPerDay} trades on this account.`, tone: "fees" };
   if (dayTrades >= MAX_TRADES_PER_DAY) return { word: "Done", line: `Done for today: ${dayTrades} trades across both accounts.`, tone: "fees" };
   if (s.openCount >= k.maxOpen) return { word: "Full", line: `Every slot is in use (${s.openCount} of ${k.maxOpen}). Manage what's open.`, tone: "fees" };
   if (stoppedElsewhere.length) return { word: "Careful", line: `Clear, but ${stoppedElsewhere.join(" and ")} is stopped. Best setup only.`, tone: "fees" };

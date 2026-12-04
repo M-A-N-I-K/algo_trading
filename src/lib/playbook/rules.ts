@@ -347,7 +347,7 @@ export function preTradeChecks(plan: TradePlan, entries: JournalEntry[], account
   const sizeNote = setupRiskScale(account, setup?.id) !== 1 ? `${budget.riskPct}% risk on this setup` : null;
   if (budget.skip) add("grade", "Grade", false, budget.skip);
   else if (plan.grade === "A") add("grade", "Grade", true, `A-grade: full size, ${sizeNote ?? `${rules.riskPctA}% risk`}`);
-  else if (plan.grade === null && setup?.ungradedFullRisk) add("grade", "Grade", true, `No grade on this market; this setup's challenge replay took every trade at full size, ${sizeNote ?? `${rules.riskPctA}% risk`}`);
+  else if (plan.grade === null && (setup ?? custom)?.ungradedFullRisk) add("grade", "Grade", true, `No grade on this market; this setup's challenge replay took every trade at full size, ${sizeNote ?? `${rules.riskPctA}% risk`}`);
   else add("grade", "Grade", "warn", `${plan.grade === "B" ? "B-grade" : "No grade"}: half size, ${sizeNote ?? `${rules.riskPctB}% risk`}`, false);
 
   const d = plan.side === "LONG" ? 1 : -1;
@@ -380,7 +380,7 @@ export function preTradeChecks(plan: TradePlan, entries: JournalEntry[], account
     "Not stopped for the day",
     !status.dailyStopHit,
     status.lossesToday >= rules.maxLossesPerDay
-      ? `${status.lossesToday} losing trades today; you stop after ${rules.maxLossesPerDay}`
+      ? `${status.lossesToday} losing ${status.lossesToday === 1 ? "trade" : "trades"} today; you stop after ${rules.maxLossesPerDay}`
       : `${usd(status.todayPnl)} today, ${lossesLeft} loss${lossesLeft === 1 ? "" : "es"} left; you stop at ${usd(-status.ownDailyStop)} or after ${rules.maxLossesPerDay} losses`,
   );
   // Each account stops on its own losses (Flex 2, Pro 1): another account's stop is a warning.
@@ -391,6 +391,8 @@ export function preTradeChecks(plan: TradePlan, entries: JournalEntry[], account
     !status.profitLockHit,
     status.profitLockHit ? `${usd(status.todayPnl)} today: done for the day at ${usd(status.profitLock)}. Keep it.` : `${usd(status.todayPnl)} today; you stop at ${usd(status.profitLock)} profit`,
   );
+  if (rules.maxTradesPerDay < MAX_TRADES_PER_DAY)
+    add("account-trades", `At most ${rules.maxTradesPerDay} trades on this account`, status.tradesToday < rules.maxTradesPerDay, `${status.tradesToday} of ${rules.maxTradesPerDay} trades taken today on this account`);
   const tradesToday = status.tradesToday + tradesElsewhere;
   add("day-trades", `At most ${MAX_TRADES_PER_DAY} trades today`, tradesToday < MAX_TRADES_PER_DAY, `${tradesToday} of ${MAX_TRADES_PER_DAY} trades taken today across your accounts`);
   const worstDay = status.worstCaseToday - plan.riskAmount;

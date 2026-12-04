@@ -35,6 +35,7 @@ export interface PlaybookRules {
   maxOpen: number; // trades open at once
   dailyStopPct: number; // own daily stop, % of the starting balance: half the firm's limit
   maxLossesPerDay: number; // stop for the day after this many losing trades
+  maxTradesPerDay: number; // trades a day on this account (MAX_TRADES_PER_DAY caps every account together)
   profitLockR: number; // stop for the day once this many R (A-grade risk) of profit is closed
   skipBOnForex: boolean; // B-grade currency trades lost money in the backtest
   riskTolerance: number; // rounding to a lot size may add up to 5%
@@ -76,6 +77,7 @@ export const MAX_TRADES_PER_DAY = 6;
 const SHARED_RULES = {
   maxOpen: 2,
   maxLossesPerDay: 2,
+  maxTradesPerDay: MAX_TRADES_PER_DAY,
   // 3R: above either account's daily stop (Flex 2R, Pro one loss), so a good
   // day can outgrow a bad one, and one 2R winner doesn't end the day.
   profitLockR: 3,
@@ -111,7 +113,12 @@ export const PLAYBOOK_ACCOUNTS: readonly PlaybookAccount[] = [
     // 0.5% from 23 Nov 2026 (was 1%): at $9,570 only $770 was left above the
     // floor, 7.7 losses at 1%, less than the best setup's 7.8R tester
     // drawdown. Back to 0.75% above $10,000 after 10 clean days, 1% above $10,300.
-    rules: { ...SHARED_RULES, riskPctA: 0.5, riskPctB: 0.25, dailyStopPct: 1 },
+    // From 7 Dec 2026: 2 trades a day and done after 1 loss. 30 Nov–4 Dec was
+    // 25 trades for −$165, with the losses in the 3rd-and-later trades and
+    // after the stop. Risk is earned in steps: $50 now (was ~$30 in practice),
+    // 0.75% after a week with every rule kept and a profit, 1% above $10,000;
+    // back to $30 after a rule break or below $9,300.
+    rules: { ...SHARED_RULES, riskPctA: 0.5, riskPctB: 0.25, dailyStopPct: 1, maxLossesPerDay: 1, maxTradesPerDay: 2 },
     // The more frequent setups (MT5 Strategy Tester, Nov 2026, 1% risk):
     // deeper drawdowns that 12% of room can carry.
     setups: [
