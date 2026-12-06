@@ -93,7 +93,7 @@ function runModels(markets: string[], models: IctModel[], ltfI: string, htfI: st
         (o) => Math.abs(o.entry - o.stop) > roundTripCostPerUnitUsd(m, Math.abs(o.entry)).total,
       );
       const trades = settleOrders(ltf, orders, cap);
-      trades.forEach((t, i) => account.push({ fill: ltf[t.fillIdx].openTime, exit: ltf[t.exitIdx].closeTime, net: netR(m, t.entry, t.stop, t.r), gross: t.r }));
+      trades.forEach((t) => account.push({ fill: ltf[t.fillIdx].openTime, exit: ltf[t.exitIdx].closeTime, net: netR(m, t.entry, t.stop, t.r), gross: t.r }));
       const years: Record<string, number> = {};
       const net = trades.map((t) => netR(m, t.entry, t.stop, t.r));
       trades.forEach((t, i) => { const y = String(new Date(ltf[t.fillIdx].openTime).getUTCFullYear()); years[y] = (years[y] ?? 0) + net[i]; });
