@@ -44,6 +44,8 @@ export interface IctOptions {
   clock?: (ms: number) => { day: number; min: number };
   killzones?: [number, number][]; // NY minutes, start inclusive, end exclusive
   asia?: [number, number]; // NY minutes on the previous calendar day
+  /** Trade only with the daily trend: close vs its 20-day average, or daily swing structure. Not part of the course rules. */
+  dayTrend?: "off" | "sma20" | "structure";
 }
 
 export const ICT_DEFAULTS = {
@@ -56,6 +58,7 @@ export const ICT_DEFAULTS = {
     [7 * 60, 10 * 60], // New York AM
   ] as [number, number][],
   asia: [20 * 60, 24 * 60] as [number, number],
+  dayTrend: "off" as "off" | "sma20" | "structure",
 };
 
 const DAY_MS = 86_400_000;
@@ -126,6 +129,7 @@ export function settleLong(c: OHLC[], fillIdx: number, entry: number, stop: numb
 
 interface Ctx {
   c: OHLC[];
+  day: number[]; // 1 when the daily trend allows this side (always 1 with dayTrend off)
   atr: number[];
   sh: boolean[];
   sl: boolean[];
@@ -181,7 +185,7 @@ function scanA(ctx: Ctx): RawOrder[] {
     const kz = inKillzone(ctx, s);
     if (kz < 0) continue;
     const day = clock[s].day;
-    if (done.has(`${day}:${kz}`)) continue;
+    if (done.has(`${day}:${kz}`) || ctx.day[s] !== 1) continue;
     const pd = prevDay(day);
     // Lows of today before s (the pool must still be untaken when swept).
     const start = firstIdx.get(day)!;
@@ -275,6 +279,23 @@ export function htfTrend(ltf: OHLC[], htf: OHLC[], k = 3): number[] {
   return out;
 }
 
+/** For each LTF bar, the daily trend from days closed before it: close above its 20-day average (1) or below (-1). */
+export function dailySmaTrend(ltf: OHLC[], daily: OHLC[], period = 20): number[] {
+  const at: number[] = daily.map((d, i) => {
+    if (i + 1 < period) return 0;
+    let sum = 0;
+    for (let j = i - period + 1; j <= i; j++) sum += daily[j].close;
+    return d.close > sum / period ? 1 : -1;
+  });
+  const out: number[] = [];
+  let h = -1;
+  for (const b of ltf) {
+    while (h + 1 < daily.length && daily[h + 1].closeTime < b.openTime) h++;
+    out.push(h >= 0 ? at[h] : 0);
+  }
+  return out;
+}
+
 // ---------- Model B ----------
 
 function scanB(ctx: Ctx, trend: number[]): RawOrder[] {
@@ -282,7 +303,7 @@ function scanB(ctx: Ctx, trend: number[]): RawOrder[] {
   const out: RawOrder[] = [];
   let busyUntil = -1;
   for (let b = 1; b < c.length; b++) {
-    if (b <= busyUntil || trend[b] !== 1) continue;
+    if (b <= busyUntil || trend[b] !== 1 || ctx.day[b] !== 1) continue;
     const h = lastSwingHigh(ctx, b);
     if (h === null) continue;
     // A bullish BOS: first close above the swing high, made by a displacement candle.
@@ -319,7 +340,7 @@ function scanC(ctx: Ctx, trend: number[]): RawOrder[] {
   const out: RawOrder[] = [];
   let busyUntil = -1;
   for (let b = 1; b < c.length; b++) {
-    if (b <= busyUntil || trend[b] !== 1) continue;
+    if (b <= busyUntil || trend[b] !== 1 || ctx.day[b] !== 1) continue;
     const h = lastSwingHigh(ctx, b);
     if (h === null || b - h > 30) continue;
     if (!(c[b].close > c[h].high && c[b - 1].close <= c[h].high)) continue;
@@ -355,10 +376,12 @@ function scanC(ctx: Ctx, trend: number[]): RawOrder[] {
 }
 
 /** Every order the model places on these candles, longs and shorts, with fills. */
-export function findIctOrders(model: IctModel, ltf: OHLC[], htf: OHLC[], options: IctOptions = {}): IctOrder[] {
+export function findIctOrders(model: IctModel, ltf: OHLC[], htf: OHLC[], options: IctOptions = {}, daily: OHLC[] = []): IctOrder[] {
   const o = { ...ICT_DEFAULTS, ...options, clock: options.clock ?? newYorkClock() };
-  const run = (c: OHLC[], h: OHLC[], side: "long" | "short"): IctOrder[] => {
-    const ctx: Ctx = { c, atr: atrSeries(c, 14), sh: swingHighs(c, o.swingK), sl: swingLows(c, o.swingK), o };
+  const run = (c: OHLC[], h: OHLC[], side: "long" | "short", d: OHLC[]): IctOrder[] => {
+    const day =
+      o.dayTrend === "sma20" ? dailySmaTrend(c, d) : o.dayTrend === "structure" ? htfTrend(c, d, 2) : new Array(c.length).fill(1);
+    const ctx: Ctx = { c, day, atr: atrSeries(c, 14), sh: swingHighs(c, o.swingK), sl: swingLows(c, o.swingK), o };
     const raw = model === "A" ? scanA(ctx) : model === "B" ? scanB(ctx, htfTrend(c, h)) : scanC(ctx, htfTrend(c, h));
     const s = side === "long" ? 1 : -1;
     return raw.map((x) => ({
@@ -371,7 +394,7 @@ export function findIctOrders(model: IctModel, ltf: OHLC[], htf: OHLC[], options
       target: s * x.target,
     }));
   };
-  return [...run(ltf, htf, "long"), ...run(flip(ltf), flip(htf), "short")].sort((a, b) => a.fillIdx - b.fillIdx);
+  return [...run(ltf, htf, "long", daily), ...run(flip(ltf), flip(htf), "short", flip(daily))].sort((a, b) => a.fillIdx - b.fillIdx);
 }
 
 export interface IctTrade extends IctOrder {
