@@ -13,6 +13,7 @@ import {
   Target,
   FileCode,
   ClipboardCheck,
+  Boxes,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -49,6 +50,7 @@ const NAV_GROUPS: { title: string; items: { href: string; label: string; icon: L
       { href: "/tester-reports", label: "Tester reports", icon: ClipboardCheck },
       { href: "/backtest", label: "Backtests", icon: FlaskConical },
       { href: "/guides", label: "Guides", icon: BookOpen },
+      { href: "/concepts", label: "Concepts", icon: Boxes },
     ],
   },
   {
