@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { OHLC } from "../indicators/utils";
 import { roundTripCostPerUnitUsd } from "../lib/costs/broker";
 import { parseMt5Bars, resampleBars } from "./mt5Bars";
-import { findIctOrders, settleOrders, type IctModel, type IctOptions } from "../strategies/ictModels";
+import { findIctOrders, newYorkClock, settleOrders, type IctModel, type IctOptions } from "../strategies/ictModels";
 import { findOrbTrades } from "../strategies/openingRangeBreakout";
 
 // Follow-up tests from the web research (2026-12-06), on the long MT5 bar
@@ -60,13 +60,40 @@ function total(label: string, rs: Res[]) {
   console.log(`== ${label}: ${net.length} trades, PF ${f(pf(net))}, ${f(sum(gross) / net.length, 3)}R gross / ${f(sum(net) / net.length, 3)}R net, total ${f(sum(net), 1)}R; markets up ${marketsUp}/${rs.length}, years up ${yearsUp.size}/${yearsAll.size}\n`);
 }
 
+// One account trading every market: once ACCOUNT_CAP trades have closed at a loss
+// in a New York day, no new trade opens until the next day.
+const ACCOUNT_CAP = Number(process.env.ICT_ACCOUNT_CAP ?? Infinity);
+const nyClock = newYorkClock();
+function accountCap(label: string, all: { fill: number; exit: number; net: number; gross: number }[]) {
+  all.sort((a, b) => a.fill - b.fill);
+  const kept: typeof all = [];
+  for (const t of all) {
+    const d = nyClock(t.fill).day;
+    const lost = kept.filter((k) => k.net < 0 && k.exit < t.fill && nyClock(k.exit).day === d).length;
+    if (lost < ACCOUNT_CAP) kept.push(t);
+  }
+  const years: Record<string, number> = {};
+  kept.forEach((t) => { const y = String(new Date(t.fill).getUTCFullYear()); years[y] = (years[y] ?? 0) + t.net; });
+  const byYear = Object.values(years);
+  let eq = 0, pk = 0, dd = 0;
+  for (const t of kept) { eq += t.net; pk = Math.max(pk, eq); dd = Math.max(dd, pk - eq); }
+  console.log(`## ${label} ACCOUNT cap ${ACCOUNT_CAP}: ${kept.length}/${all.length} trades kept, PF ${f(pf(kept.map((t) => t.net)))}, ${f(sum(kept.map((t) => t.net)) / kept.length, 3)}R net, total ${f(eq, 1)}R, maxDD ${f(dd, 1)}R, years up ${byYear.filter((v) => v > 0).length}/${byYear.length}  ${Object.entries(years).map(([y, v]) => `${y.slice(2)}:${f(v, 0)}`).join(" ")}\n`);
+}
+
 function runModels(markets: string[], models: IctModel[], ltfI: string, htfI: string, variants: [string, IctOptions][]) {
   const data = markets.map((m) => ({ m, ltf: load(m, ltfI), htf: load(m, htfI), day: load(m, "1d") }));
   for (const model of models) for (const [vName, v] of variants) {
     const rs: Res[] = [];
+    const account: { fill: number; exit: number; net: number; gross: number }[] = [];
     for (const { m, ltf, htf, day } of data) {
       if (!ltf || !htf || !day) continue;
-      const trades = settleOrders(ltf, findIctOrders(model, ltf, htf, v, day));
+      const cap = { maxLossesPerDay: LOSS_CAP, isLoss: (t: { entry: number; stop: number; r: number }) => netR(m, t.entry, t.stop, t.r) < 0 };
+      // A stop closer than the round-trip cost can't be traded (bad ticks make a few of these).
+      const orders = findIctOrders(model, ltf, htf, v, day).filter(
+        (o) => Math.abs(o.entry - o.stop) > roundTripCostPerUnitUsd(m, Math.abs(o.entry)).total,
+      );
+      const trades = settleOrders(ltf, orders, cap);
+      trades.forEach((t, i) => account.push({ fill: ltf[t.fillIdx].openTime, exit: ltf[t.exitIdx].closeTime, net: netR(m, t.entry, t.stop, t.r), gross: t.r }));
       const years: Record<string, number> = {};
       const net = trades.map((t) => netR(m, t.entry, t.stop, t.r));
       trades.forEach((t, i) => { const y = String(new Date(ltf[t.fillIdx].openTime).getUTCFullYear()); years[y] = (years[y] ?? 0) + net[i]; });
@@ -74,14 +101,20 @@ function runModels(markets: string[], models: IctModel[], ltfI: string, htfI: st
       line(r); rs.push(r);
     }
     total(`${model} ${ltfI}/${htfI} ${vName}`, rs);
+    if (ACCOUNT_CAP < Infinity) accountCap(`${model} ${ltfI}/${htfI} ${vName}`, account);
   }
 }
 
+// ICT_LOSS_CAP=2: no new trades for the New York day after 2 losing trades (after costs).
+const LOSS_CAP = Number(process.env.ICT_LOSS_CAP ?? Infinity);
 const MARKETS = ["XAUUSD", "XAGUSD", "BTCUSD", "ETHUSD", "NDX100", "SPX500", "GBPUSD"];
 const which = process.argv[2] ?? "trend";
 
 if (which === "trend") {
   runModels(MARKETS, ["A", "B"], "15m", "1h", [["none", {}], ["sma20", { dayTrend: "sma20" }], ["struct", { dayTrend: "structure" }]]);
+}
+if (which === "15m") {
+  runModels(MARKETS, ["A", "B", "C"], "15m", "1h", [["none", {}], ["sma20", { dayTrend: "sma20" }]]);
 }
 if (which === "4h") {
   runModels(MARKETS, ["A", "B", "C"], "4h", "1d", [["none", {}], ["sma20", { dayTrend: "sma20" }], ["k1", { swingK: 1 }]]);

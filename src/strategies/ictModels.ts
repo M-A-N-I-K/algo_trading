@@ -402,17 +402,32 @@ export interface IctTrade extends IctOrder {
   r: number; // before costs
 }
 
+export interface SettleOptions {
+  /** Stop trading for the New York day after this many losing trades (closed that day). */
+  maxLossesPerDay?: number;
+  /** Whether a trade counts as a loss; defaults to r < 0 before costs. Pass one that subtracts costs. */
+  isLoss?: (t: IctTrade) => boolean;
+  clock?: (ms: number) => { day: number; min: number };
+}
+
 /** Settles orders one position at a time (an order filling while another trade is open is skipped). */
-export function settleOrders(c: OHLC[], orders: IctOrder[]): IctTrade[] {
+export function settleOrders(c: OHLC[], orders: IctOrder[], options: SettleOptions = {}): IctTrade[] {
   const flipped = flip(c);
   const trades: IctTrade[] = [];
+  const { maxLossesPerDay = Infinity, isLoss = (t: IctTrade) => t.r < 0 } = options;
+  const clock = options.clock ?? newYorkClock();
+  const day = (i: number) => clock(c[i].openTime).day;
+  const losses = new Map<number, number>();
   let freeFrom = 0;
   for (const x of orders) {
     if (x.fillIdx < freeFrom) continue;
+    if ((losses.get(day(x.fillIdx)) ?? 0) >= maxLossesPerDay) continue;
     const s = x.side === "long" ? 1 : -1;
     const series = x.side === "long" ? c : flipped;
     const res = settleLong(series, x.fillIdx, s * x.entry, s * x.stop, x.tp1 === null ? null : s * x.tp1, s * x.target);
-    trades.push({ ...x, exitIdx: res.exitIdx, r: res.r });
+    const t = { ...x, exitIdx: res.exitIdx, r: res.r };
+    trades.push(t);
+    if (isLoss(t)) losses.set(day(t.exitIdx), (losses.get(day(t.exitIdx)) ?? 0) + 1);
     freeFrom = res.exitIdx + 1;
   }
   return trades;

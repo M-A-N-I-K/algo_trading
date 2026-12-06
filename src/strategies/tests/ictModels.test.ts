@@ -57,3 +57,15 @@ describe("Model A on the course's worked day", () => {
     expect(findIctOrders("A", shifted, [], { swingK: 1, displacementAtr: 0, stopBufferAtr: 0 })).toHaveLength(0);
   });
 });
+
+describe("daily loss cap", () => {
+  it("skips fills on a New York day once it has two losses", async () => {
+    const { settleOrders } = await import("../ictModels");
+    // 15m bars from 10:00 New York (15:00 UTC, January). Each order fills and is stopped on its own bar.
+    const t0 = Date.UTC(2026, 0, 6, 15, 0);
+    const c = Array.from({ length: 8 }, (_, i) => ({ open: 100, high: 101, low: 95, close: 100, volume: 0, openTime: t0 + i * 900_000, closeTime: t0 + i * 900_000 + 899_999 }));
+    const orders = [0, 2, 4, 6].map((i) => ({ side: "long" as const, placedIdx: i, fillIdx: i, entry: 100, stop: 97, tp1: null, target: 110 }));
+    expect(settleOrders(c, orders as never)).toHaveLength(4);
+    expect(settleOrders(c, orders as never, { maxLossesPerDay: 2 })).toHaveLength(2);
+  });
+});
