@@ -134,6 +134,20 @@ const sweepMssFvg: Lesson = {
       "The FVG is in discount (long) / premium (short).",
       "TP2 is at least 2R away. Stop and size are set before the order goes in.",
     ],
+    tested: {
+      rows: [
+        { market: "XAUUSD", trades: 8, winPct: 25, pf: 2.34, totalR: 9.0 },
+        { market: "XAGUSD", trades: 6, winPct: 17, pf: 0.13, totalR: -4.6 },
+        { market: "BTCUSD", trades: 4, winPct: 0, pf: 0, totalR: -5.0 },
+        { market: "ETHUSD", trades: 3, winPct: 33, pf: 0.27, totalR: -2.0 },
+        { market: "NDX100", trades: 8, winPct: 25, pf: 0.14, totalR: -5.7 },
+        { market: "SPX500", trades: 7, winPct: 57, pf: 1.68, totalR: 2.3 },
+        { market: "EURUSD", trades: 9, winPct: 44, pf: 1.42, totalR: 2.6 },
+        { market: "GBPUSD", trades: 8, winPct: 50, pf: 1.0, totalR: 0.0 },
+      ],
+      verdict:
+        "Too rare to judge, and slightly negative. 53 trades in about three years across eight markets (0.3 a week in all): +0.15R a trade before costs, −0.06R after. Loosening the filters for more trades made it worse: without the displacement-size rule and with 1-bar swings, 112 trades at −0.19R each after costs.",
+    },
     coded: [
       { key: "smc", note: "This exact chain on 15m: sweep, shift, FVG entry, 3R minimum." },
       { key: "liquidity-reversal", note: "Sweep of equal lows + structure shift, entry on the retest of demand." },
@@ -235,6 +249,20 @@ const oteContinuation: Lesson = {
       "There's an FVG or OB in the zone, or I'm using the 70.5% level.",
       "The stop is beyond the leg's extreme and the target is at least 2R.",
     ],
+    tested: {
+      rows: [
+        { market: "XAUUSD", trades: 385, winPct: 33, pf: 0.96, totalR: -10.4 },
+        { market: "XAGUSD", trades: 346, winPct: 34, pf: 0.72, totalR: -86.8 },
+        { market: "BTCUSD", trades: 294, winPct: 32, pf: 0.76, totalR: -58.4 },
+        { market: "ETHUSD", trades: 298, winPct: 33, pf: 0.73, totalR: -69.8 },
+        { market: "NDX100", trades: 453, winPct: 32, pf: 1.0, totalR: -1.4 },
+        { market: "SPX500", trades: 442, winPct: 33, pf: 0.93, totalR: -22.5 },
+        { market: "EURUSD", trades: 431, winPct: 29, pf: 0.78, totalR: -75.5 },
+        { market: "GBPUSD", trades: 472, winPct: 35, pf: 0.91, totalR: -35.7 },
+      ],
+      verdict:
+        "Lost after costs: 3,121 trades, profit factor 0.85, −0.12R a trade (+0.05R before costs). On 1h entries with a 4h trend it roughly broke even (771 trades, profit factor 1.02; 1,681 trades and 1.05 without the displacement rule), but which markets and years made money changed with every setting. No reliable edge.",
+    },
     coded: [{ key: "extreme-order-block", note: "Trend pullback to where the move started: the closest coded version of this model." }],
   },
 };
@@ -329,6 +357,20 @@ const breakerModel: Lesson = {
       "This is the first pullback into the breaker.",
       "Target at least 2R away.",
     ],
+    tested: {
+      rows: [
+        { market: "XAUUSD", trades: 637, winPct: 20, pf: 0.8, totalR: -124.3 },
+        { market: "XAGUSD", trades: 641, winPct: 18, pf: 0.42, totalR: -553.4 },
+        { market: "BTCUSD", trades: 589, winPct: 20, pf: 0.56, totalR: -323.5 },
+        { market: "ETHUSD", trades: 532, winPct: 19, pf: 0.46, totalR: -397.6 },
+        { market: "NDX100", trades: 605, winPct: 17, pf: 0.68, totalR: -188.4 },
+        { market: "SPX500", trades: 642, winPct: 16, pf: 0.68, totalR: -218.4 },
+        { market: "EURUSD", trades: 622, winPct: 19, pf: 0.58, totalR: -317.2 },
+        { market: "GBPUSD", trades: 601, winPct: 18, pf: 0.54, totalR: -341.0 },
+      ],
+      verdict:
+        "Lost clearly: 4,869 trades, profit factor 0.58, −0.51R a trade after costs and slightly negative even before them. The stop is one 15m candle wide, so costs take about 0.44R a trade. On 1h entries it still lost (1,383 trades, profit factor 0.78).",
+    },
     coded: null,
   },
 };

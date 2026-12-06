@@ -428,23 +428,65 @@ function ModelPanel({ name, model }: { name: string; model: ModelCard }) {
         </div>
       </div>
 
+      <TestedTable tested={model.tested} />
       <CodedVersions coded={model.coded} />
     </Panel>
   );
 }
 
-function CodedVersions({ coded }: { coded: ModelCard["coded"] }) {
-  if (!coded) {
-    return (
-      <Callout tone="warning" title="Not coded or backtested yet" className="mt-5">
-        There are no backtest numbers for this model. Paper-trade it and journal every setup before risking money on it.
-      </Callout>
-    );
-  }
+function TestedTable({ tested }: { tested: ModelCard["tested"] }) {
+  const total = tested.rows.reduce((t, r) => t + r.totalR, 0);
+  const trades = tested.rows.reduce((t, r) => t + r.trades, 0);
   return (
     <div className="mt-5 flex flex-col gap-3">
       <p className="text-[13.5px] text-fog">
-        <span className="font-medium text-paper">How the coded versions did.</span> These strategies trade this model by fixed rules; their guides show every rule and the full results.
+        <span className="font-medium text-paper">This model, backtested.</span> The rules above coded exactly (src/strategies/ictModels.ts) and run on your broker&apos;s MT5 15m bars,
+        Sep 2023 – Nov 2026 (BTC and ETH from Apr 2024), with resting limit orders and FundingPips costs. Results in R, after costs.
+      </p>
+      <div className="overflow-x-auto">
+        <table className={tableClass}>
+          <thead>
+            <tr>
+              <th className={thClass}>Market</th>
+              <th className={thClass}>Trades</th>
+              <th className={thClass}>Win</th>
+              <th className={thClass}>Profit factor</th>
+              <th className={thClass}>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tested.rows.map((r) => (
+              <tr key={r.market}>
+                <td className={cn(tdClass, "py-1.5 text-[13px]")}>{r.market}</td>
+                <td className={cn(tdClass, "py-1.5 font-mono text-[13px]")}>{r.trades}</td>
+                <td className={cn(tdClass, "py-1.5 font-mono text-[13px]")}>{r.winPct}%</td>
+                <td className={cn(tdClass, "py-1.5 font-mono text-[13px]")}>{r.pf.toFixed(2)}</td>
+                <td className={cn(tdClass, "py-1.5 font-mono text-[13px]", r.totalR >= 0 ? "text-gain-ink" : "text-loss-ink")}>{signedR(r.totalR).replace(/(\.\d)\d/, "$1")}</td>
+              </tr>
+            ))}
+            <tr>
+              <td className={cn(tdClass, "font-medium")}>All markets</td>
+              <td className={cn(tdClass, "font-mono text-[13px]")}>{trades.toLocaleString()}</td>
+              <td className={tdClass} />
+              <td className={tdClass} />
+              <td className={cn(tdClass, "font-mono text-[13px] font-semibold", total >= 0 ? "text-gain-ink" : "text-loss-ink")}>{signedR(total).replace(/(\.\d)\d/, "$1")}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <Callout tone={total >= 0 ? "info" : "warning"} title="Verdict">
+        {tested.verdict}
+      </Callout>
+    </div>
+  );
+}
+
+function CodedVersions({ coded }: { coded: ModelCard["coded"] }) {
+  if (!coded) return null;
+  return (
+    <div className="mt-5 flex flex-col gap-3">
+      <p className="text-[13.5px] text-fog">
+        <span className="font-medium text-paper">Related strategies.</span> These coded strategies trade a close variant of this model; their guides show every rule and the full results.
       </p>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         {coded.map((c) => {

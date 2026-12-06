@@ -15,6 +15,8 @@ export interface ModelCard {
   /** The worked trade on the chart; exits share the position (shares sum to 1). */
   trade: { direction: "long" | "short"; entry: number; stop: number; exits: { label: string; price: number; share: number }[] };
   checklist: string[];
+  /** This exact model backtested (src/backtest/ictModelsRun.ts), per market, after costs. */
+  tested: { rows: { market: string; trades: number; winPct: number; pf: number; totalR: number }[]; verdict: string };
   /** Coded strategies that trade this model (src/guides keys), or null when none is coded yet. */
   coded: { key: string; note: string }[] | null;
 }
