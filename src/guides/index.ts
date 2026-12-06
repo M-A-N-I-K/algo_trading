@@ -14,6 +14,7 @@ import { vwapGuide } from "./vwap";
 import { srSweepTrendlineGuide } from "./srSweepTrendline";
 import { nyInsideBarGuide } from "./nyInsideBar";
 import { ema833ZonesGuide } from "./ema833Zones";
+import { openingRangeBreakoutGuide } from "./openingRangeBreakout";
 
 export type { StrategyGuide, GuideStep, GuideDiagram, GuideBacktestRow, DiagramTone } from "./types";
 
@@ -35,6 +36,7 @@ export const STRATEGY_GUIDES: StrategyGuide[] = [
   srSweepTrendlineGuide,
   nyInsideBarGuide,
   ema833ZonesGuide,
+  openingRangeBreakoutGuide,
 ];
 
 export function getGuide(key: string): StrategyGuide | undefined {

@@ -16,6 +16,7 @@ import {
   createSrSweepTrendlineStrategy,
   createNyInsideBarStrategy,
   createEma833ZonesStrategy,
+  createOpeningRangeBreakoutStrategy,
 } from "./index";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each factory takes its own options shape
@@ -40,6 +41,7 @@ export const CODED_STRATEGIES: Record<string, StrategyFactory> = {
   "sr-sweep-trendline": createSrSweepTrendlineStrategy,
   "ny-inside-bar": createNyInsideBarStrategy,
   "ema833-zones": createEma833ZonesStrategy,
+  "opening-range-breakout": createOpeningRangeBreakoutStrategy,
 };
 
 // Strategies whose bias comes from a real higher-timeframe series, fetched

@@ -246,7 +246,8 @@ export default function StrategyGuideView({ guide }: { guide: StrategyGuide }) {
             </tbody>
           </table>
         </div>
-        {guide.backtest.rows.some((r) => r.symbol === "NAS100") && <p className="mt-3 max-w-[75ch] text-[13px] text-mist">{NAS100_SOURCE}</p>}
+        {/* The Yahoo NQ=F note; MT5 rows are the broker's own NAS100 bars. */}
+        {guide.backtest.rows.some((r) => r.symbol === "NAS100") && !guide.backtest.period.includes("MT5") && <p className="mt-3 max-w-[75ch] text-[13px] text-mist">{NAS100_SOURCE}</p>}
         <p className="mt-4 max-w-[75ch] text-sm leading-relaxed text-fog">{guide.backtest.verdict}</p>
         <p className="mt-3 text-sm text-fog">
           Run it yourself on other markets or dates from{" "}

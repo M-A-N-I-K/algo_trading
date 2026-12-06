@@ -28,6 +28,7 @@ const GUIDE_RUNS: { key: string; interval: string; label: string }[] = [
   { key: "smc", interval: "15m", label: "15m" },
   { key: "ny-open-fvg", interval: "1m", label: "1m (15m trend)" },
   { key: "ny-inside-bar", interval: "15m", label: "15m" },
+  { key: "opening-range-breakout", interval: "5m", label: "5m (30m range)" },
 ];
 
 // The guides' BACKTEST_SETTINGS.

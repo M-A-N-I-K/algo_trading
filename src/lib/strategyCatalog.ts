@@ -23,6 +23,7 @@ export const STRATEGY_CATALOG: StrategyCatalogEntry[] = [
   { value: "sr-sweep-trendline", label: "S/R Sweep + Trend-Line Break" },
   { value: "ny-inside-bar", label: "NY Inside Bar (Opening-Range Bias, 1:1)" },
   { value: "ema833-zones", label: "8/33 EMA + Swing Zones" },
+  { value: "opening-range-breakout", label: "Opening Range Breakout (NY Open, 30m Range)" },
   { value: "smc", label: "Smart Money Concepts" },
   { value: "session-london-bos", label: "Session-Based London Open BOS" },
 ];
