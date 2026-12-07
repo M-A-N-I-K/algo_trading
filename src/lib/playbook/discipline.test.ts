@@ -28,11 +28,11 @@ describe("evaluateAutoRules", () => {
     expect(status([own(40)])["right-size"]).toBe("broken");
   });
 
-  it("stops each account after one loss, on its own losses", () => {
+  it("stops the Flex after two losses and the Pro after one", () => {
     const loss = (h: string, accountId = "flex-10k") => trade({ accountId, symbol: "SPX500", setupId: "liquidity-reversal:SPX500:4h", entryTime: at(MON, h), exitTime: at(MON, h.replace(":00", ":30")), pnl: -25, exitReason: "stop" });
     const next = trade({ accountId: "flex-10k", entryTime: at(MON, "15:00"), exitTime: at(MON, "16:00") });
-    expect(status([loss("08:00"), next])["loss-limit"]).toBe("broken");
-    expect(status([loss("08:00", "pro-5k"), next])["loss-limit"]).toBe("kept");
+    expect(status([loss("08:00"), loss("09:00"), next])["loss-limit"]).toBe("broken");
+    expect(status([loss("08:00"), next])["loss-limit"]).toBe("kept");
     // The Pro is done after one; a Flex loss doesn't stop it.
     expect(status([loss("08:00", "pro-5k"), trade({ entryTime: at(MON, "15:00"), exitTime: at(MON, "16:00") })])["loss-limit"]).toBe("broken");
     expect(status([loss("08:00"), trade({ entryTime: at(MON, "15:00"), exitTime: at(MON, "16:00") })])["loss-limit"]).toBe("kept");

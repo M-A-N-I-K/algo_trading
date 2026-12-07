@@ -34,7 +34,7 @@ export const DISCIPLINE_RULES: readonly DisciplineRule[] = [
 export const WEEK_PLAN = {
   weekOf: "2026-12-07",
   goals: [
-    "Flex: at most 2 trades a day, done after 1 loss. Pro: done after 1 loss.",
+    "Flex: at most 2 trades a day, done after 2 losses. Pro: done after 1 loss.",
     "Risk set before the chart: Flex $50, Pro $25. One entry per idea: never add to a trade that's going against you.",
     "After a loss, 30 minutes away from the screen. No entries 30 minutes either side of high-impact news.",
     "No new trades after 18:00 platform time (21:30 IST): since 10 Nov they lost 9R across both accounts.",

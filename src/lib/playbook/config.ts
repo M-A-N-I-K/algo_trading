@@ -113,12 +113,13 @@ export const PLAYBOOK_ACCOUNTS: readonly PlaybookAccount[] = [
     // 0.5% from 23 Nov 2026 (was 1%): at $9,570 only $770 was left above the
     // floor, 7.7 losses at 1%, less than the best setup's 7.8R tester
     // drawdown. Back to 0.75% above $10,000 after 10 clean days, 1% above $10,300.
-    // From 7 Dec 2026: 2 trades a day and done after 1 loss. 30 Nov–4 Dec was
+    // From 7 Dec 2026: 2 trades a day (user, 7 Dec: two losses allowed, so
+    // both trades may be taken whatever the first one does). 30 Nov–4 Dec was
     // 25 trades for −$165, with the losses in the 3rd-and-later trades and
     // after the stop. Risk is earned in steps: $50 now (was ~$30 in practice),
     // 0.75% after a week with every rule kept and a profit, 1% above $10,000;
     // back to $30 after a rule break or below $9,300.
-    rules: { ...SHARED_RULES, riskPctA: 0.5, riskPctB: 0.25, dailyStopPct: 1, maxLossesPerDay: 1, maxTradesPerDay: 2 },
+    rules: { ...SHARED_RULES, riskPctA: 0.5, riskPctB: 0.25, dailyStopPct: 1, maxLossesPerDay: 2, maxTradesPerDay: 2 },
     // The more frequent setups (MT5 Strategy Tester, Nov 2026, 1% risk):
     // deeper drawdowns that 12% of room can carry.
     setups: [

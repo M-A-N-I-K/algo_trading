@@ -434,15 +434,16 @@ describe("the two prop accounts", () => {
     open.push(entry({ accountId: flex.id, setupId: JPY_LR, riskAmount: 50 }));
     expect(status(preTradeChecksOn(flexPlan(), open, flex), "slots")).toBe("fail");
   });
-  it("stops the Flex after 1 loss, not counting breakeven exits", () => {
-    expect(accountStatusOn([lossOn(flex, -2, { exitReason: "breakeven" })], NOON, flex).dailyStopHit).toBe(false);
+  it("stops the Flex after 2 losses, not counting breakeven exits", () => {
+    expect(accountStatusOn([lossOn(flex, -40)], NOON, flex).dailyStopHit).toBe(false);
+    expect(accountStatusOn([lossOn(flex, -40), lossOn(flex, -2, { exitReason: "breakeven" })], NOON, flex).dailyStopHit).toBe(false);
     // A stop trailed to entry, logged as "stop": closed at entry on price, down only on costs.
     const trailed = lossOn(flex, -3, { exitReason: "stop" });
-    expect(accountStatusOn([{ ...trailed, exitPrice: trailed.entryPrice }], NOON, flex).dailyStopHit).toBe(false);
-    const s = accountStatusOn([lossOn(flex, -40)], NOON, flex);
-    expect(s.lossesToday).toBe(1);
+    expect(accountStatusOn([lossOn(flex, -40), { ...trailed, exitPrice: trailed.entryPrice }], NOON, flex).lossesToday).toBe(1);
+    const s = accountStatusOn([lossOn(flex, -40), lossOn(flex, -40)], NOON, flex);
+    expect(s.lossesToday).toBe(2);
     expect(s.dailyStopHit).toBe(true);
-    expect(check(preTradeChecksOn(flexPlan(), [lossOn(flex, -40)], flex), "daily-stop")).toMatchObject({ status: "fail", detail: "1 losing trade today; you stop after 1" });
+    expect(check(preTradeChecksOn(flexPlan(), [lossOn(flex, -40), lossOn(flex, -40)], flex), "daily-stop")).toMatchObject({ status: "fail", detail: "2 losing trades today; you stop after 2" });
   });
   it("caps the Flex at 2 trades a day; the Pro has no cap of its own", () => {
     const two = [1, 2].map((i) => closed(1, NOON - i * 1000, { accountId: flex.id, entryTime: NOON - i * 2000 }));

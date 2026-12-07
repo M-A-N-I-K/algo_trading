@@ -13,9 +13,9 @@ const status = (o: Partial<AccountStatus>): AccountStatus => ({
 });
 
 describe("dayVerdict", () => {
-  // Flex stopped after its loss (+$33 on the day), Pro clean after 1 trade.
+  // Flex stopped after 2 losses (+$33 on the day), Pro clean after 1 trade.
   const day: AccountDay[] = [
-    { account: flex, status: status({ todayPnl: 33.46, lossesToday: 1, dailyStopHit: true, tradesToday: 2 }) },
+    { account: flex, status: status({ todayPnl: 33.46, lossesToday: 2, dailyStopHit: true, tradesToday: 2 }) },
     { account: pro, status: status({ size: 5000, todayPnl: 33.1, tradesToday: 1, profitLock: 50 }) },
   ];
 
@@ -23,7 +23,7 @@ describe("dayVerdict", () => {
     // The tabs once judged the other account with the open account's rules and trade count.
     expect(dayVerdict(day[1], day)).toEqual(dayVerdict(day[1], [...day].reverse()));
     expect(dayVerdict(day[1], day).word).toBe("Careful");
-    expect(dayVerdict(day[0], day).line).toBe("Stopped for today: 1 of 1 losses taken.");
+    expect(dayVerdict(day[0], day).line).toBe("Stopped for today: 2 of 2 losses taken.");
   });
 
   it("uses each account's own loss limit", () => {
