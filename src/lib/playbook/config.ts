@@ -41,6 +41,7 @@ export interface PlaybookRules {
   riskTolerance: number; // rounding to a lot size may add up to 5%
   chaseR: number; // entering more than this many R from the signal is chasing
   rolloverMinutes: number; // either side of 00:00 platform time, spreads widen
+  lastEntryHour: number; // no new trades from this hour, platform time
 }
 
 export interface PlaybookAccount {
@@ -85,6 +86,8 @@ const SHARED_RULES = {
   riskTolerance: 1.05,
   chaseR: 0.25,
   rolloverMinutes: 30,
+  // Entries from 18:00 platform time lost about 9R from 10 Nov to 4 Dec.
+  lastEntryHour: 18,
 };
 
 // Platform time is UTC+2 in winter and UTC+3 in summer, the EU switch dates.
@@ -119,7 +122,10 @@ export const PLAYBOOK_ACCOUNTS: readonly PlaybookAccount[] = [
     // after the stop. Risk is earned in steps: $50 now (was ~$30 in practice),
     // 0.75% after a week with every rule kept and a profit, 1% above $10,000;
     // back to $30 after a rule break or below $9,300.
-    rules: { ...SHARED_RULES, riskPctA: 0.5, riskPctB: 0.25, dailyStopPct: 1, maxLossesPerDay: 2, maxTradesPerDay: 2 },
+    // From 9 Dec 2026: $30 and 1 trade a day. 7–8 Dec were 13 trades for
+    // −$216, every one past the 2nd a rule break, and the balance fell below
+    // $9,300. Back to 2 trades at $50 after a week with every rule kept.
+    rules: { ...SHARED_RULES, riskPctA: 0.3, riskPctB: 0.15, dailyStopPct: 1, maxLossesPerDay: 2, maxTradesPerDay: 1 },
     // The more frequent setups (MT5 Strategy Tester, Nov 2026, 1% risk):
     // deeper drawdowns that 12% of room can carry.
     setups: [

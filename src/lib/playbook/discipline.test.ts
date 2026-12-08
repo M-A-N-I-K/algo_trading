@@ -38,17 +38,17 @@ describe("evaluateAutoRules", () => {
     expect(status([loss("08:00"), trade({ entryTime: at(MON, "15:00"), exitTime: at(MON, "16:00") })])["loss-limit"]).toBe("kept");
   });
 
-  it("flags a 3rd Flex trade in a day", () => {
-    const flex = (h: number) => trade({ accountId: "flex-10k", pnl: 1, entryTime: at(MON, `${String(h).padStart(2, "0")}:00`), exitTime: at(MON, `${String(h).padStart(2, "0")}:30`) });
-    expect(status([flex(8), flex(9)])["day-limits"]).toBe("kept");
-    expect(evaluateAutoRules(MON, [flex(8), flex(9), flex(10)], PLAYBOOK_ACCOUNTS).find((r) => r.id === "day-limits")).toMatchObject({ status: "broken", detail: "Flex $10k: 3 trades, 2 allowed" });
+  it("flags a 2nd Flex trade in a day", () => {
+    const flex = (h: number) => trade({ accountId: "flex-10k", riskAmount: 30, pnl: 1, entryTime: at(MON, `${String(h).padStart(2, "0")}:00`), exitTime: at(MON, `${String(h).padStart(2, "0")}:30`) });
+    expect(status([flex(8)])["day-limits"]).toBe("kept");
+    expect(evaluateAutoRules(MON, [flex(8), flex(9)], PLAYBOOK_ACCOUNTS).find((r) => r.id === "day-limits")).toMatchObject({ status: "broken", detail: "Flex $10k: 2 trades, 1 allowed" });
   });
 
   it("flags trades after the profit lock or past 6 a day", () => {
     const win = trade({ entryTime: at(MON, "08:00"), exitTime: at(MON, "09:00"), pnl: 75 }); // Pro lock: 3R = +$75
     expect(status([win, trade({ entryTime: at(MON, "13:00"), exitTime: at(MON, "14:00") })])["day-limits"]).toBe("broken");
     expect(status([trade({ pnl: 74 }), trade({ entryTime: at(MON, "13:00"), exitTime: at(MON, "14:00") })])["day-limits"]).toBe("kept");
-    const seven = Array.from({ length: 7 }, (_, i) => trade({ accountId: i < 2 ? "flex-10k" : "pro-5k", pnl: 1, entryTime: at(MON, `${String(8 + i).padStart(2, "0")}:00`), exitTime: at(MON, `${String(8 + i).padStart(2, "0")}:30`) }));
+    const seven = Array.from({ length: 7 }, (_, i) => trade({ accountId: i < 1 ? "flex-10k" : "pro-5k", riskAmount: i < 1 ? 30 : 25, pnl: 1, entryTime: at(MON, `${String(8 + i).padStart(2, "0")}:00`), exitTime: at(MON, `${String(8 + i).padStart(2, "0")}:30`) }));
     expect(status(seven)["day-limits"]).toBe("broken");
     expect(status(seven.slice(0, 6))["day-limits"]).toBe("kept");
   });

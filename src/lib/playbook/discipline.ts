@@ -21,7 +21,7 @@ export interface DisciplineRule {
 
 export const DISCIPLINE_RULES: readonly DisciplineRule[] = [
   { id: "loss-limit", kind: "auto", label: "No trade after the loss limit or the daily stop", why: `${PLAYBOOK_ACCOUNTS.map((a) => `${a.shortName}: done after ${a.rules.maxLossesPerDay} ${a.rules.maxLossesPerDay === 1 ? "loss" : "losses"}`).join(". ")}. Once an account is stopped for the day, close it.` },
-  { id: "day-limits", kind: "auto", label: "Stop at the profit lock and the trade caps", why: `Done at 3R of profit: ${PLAYBOOK_ACCOUNTS.map((a) => `${a.shortName} +$${profitLockUsd(a)}`).join(", ")}. ${PLAYBOOK_ACCOUNTS.filter((a) => a.rules.maxTradesPerDay < MAX_TRADES_PER_DAY).map((a) => `${a.shortName}: ${a.rules.maxTradesPerDay} trades a day. `).join("")}${MAX_TRADES_PER_DAY} trades a day across both accounts.` },
+  { id: "day-limits", kind: "auto", label: "Stop at the profit lock and the trade caps", why: `Done at 3R of profit: ${PLAYBOOK_ACCOUNTS.map((a) => `${a.shortName} +$${profitLockUsd(a)}`).join(", ")}. ${PLAYBOOK_ACCOUNTS.filter((a) => a.rules.maxTradesPerDay < MAX_TRADES_PER_DAY).map((a) => `${a.shortName}: ${a.rules.maxTradesPerDay} trade${a.rules.maxTradesPerDay === 1 ? "" : "s"} a day. `).join("")}${MAX_TRADES_PER_DAY} trades a day across both accounts.` },
   { id: "no-revenge", kind: "auto", label: "No re-entry within an hour of a loss", why: "And never flip direction in the same market on the same day after a loss." },
   { id: "right-size", kind: "auto", label: "Risk no more than the plan's size", why: "The Playbook's A/B risk times the setup's scale (8/33 setups: a quarter). Your own trades: the account's A risk, or B if graded B." },
   { id: "logged-first", kind: "auto", label: "Logged in the Playbook before entry", why: "Trades logged afterwards on the Trades page skip the pre-trade checks." },
@@ -34,10 +34,10 @@ export const DISCIPLINE_RULES: readonly DisciplineRule[] = [
 export const WEEK_PLAN = {
   weekOf: "2026-12-07",
   goals: [
-    "Flex: at most 2 trades a day, done after 2 losses. Pro: done after 1 loss.",
-    "Risk set before the chart: Flex $50, Pro $25. One entry per idea: never add to a trade that's going against you.",
+    "Flex: 1 trade a day. Pro: done after 1 loss. The app refuses new trades once a day's limit is hit.",
+    "Risk set before the chart: Flex $30, Pro $25. One entry per idea: never add to a trade that's going against you.",
     "After a loss, 30 minutes away from the screen. No entries 30 minutes either side of high-impact news.",
-    "No new trades after 18:00 platform time (21:30 IST): since 10 Nov they lost 9R across both accounts.",
+    "No new trades from 18:00 platform time (21:30 IST): since 10 Nov they lost 9R across both accounts.",
   ],
   // No new trades on an account whose balance is below its line.
   stopLines: { "pro-5k": 4850, "flex-10k": 9200 } as Record<string, number>,

@@ -392,9 +392,11 @@ export function preTradeChecks(plan: TradePlan, entries: JournalEntry[], account
     status.profitLockHit ? `${usd(status.todayPnl)} today: done for the day at ${usd(status.profitLock)}. Keep it.` : `${usd(status.todayPnl)} today; you stop at ${usd(status.profitLock)} profit`,
   );
   if (rules.maxTradesPerDay < MAX_TRADES_PER_DAY)
-    add("account-trades", `At most ${rules.maxTradesPerDay} trades on this account`, status.tradesToday < rules.maxTradesPerDay, `${status.tradesToday} of ${rules.maxTradesPerDay} trades taken today on this account`);
+    add("account-trades", `At most ${rules.maxTradesPerDay} trade${rules.maxTradesPerDay === 1 ? "" : "s"} on this account`, status.tradesToday < rules.maxTradesPerDay, `${status.tradesToday} of ${rules.maxTradesPerDay} trades taken today on this account`);
   const tradesToday = status.tradesToday + tradesElsewhere;
   add("day-trades", `At most ${MAX_TRADES_PER_DAY} trades today`, tradesToday < MAX_TRADES_PER_DAY, `${tradesToday} of ${MAX_TRADES_PER_DAY} trades taken today across your accounts`);
+  const lastEntry = `${String(rules.lastEntryHour).padStart(2, "0")}:00`;
+  add("late-entry", `Before ${lastEntry} platform time`, parts(plan.time, account.timeZone).minutes < rules.lastEntryHour * 60, `No new trades from ${lastEntry}: late entries lost about 9R`);
   const worstDay = status.worstCaseToday - plan.riskAmount;
   add(
     "own-daily",
@@ -418,6 +420,15 @@ export function preTradeChecks(plan: TradePlan, entries: JournalEntry[], account
 }
 
 export const hardFailures = (checks: Check[]) => checks.filter((c) => c.hard && c.status === "fail");
+
+// The rules that end the day. A trade entered now that breaks one is refused,
+// with no reason accepted; one taken earlier can still be logged as a rule
+// break, so the journal stays complete.
+const DAY_LOCKS = new Set(["daily-stop", "profit-lock", "account-trades", "day-trades", "late-entry"]);
+export const LIVE_ENTRY_MS = 15 * 60_000;
+export const dayLocks = (checks: Check[]) => hardFailures(checks).filter((c) => DAY_LOCKS.has(c.id));
+/** True when a trade at `entryTime` is being entered now, not logged after the fact. */
+export const isLiveEntry = (entryTime: number, now: number) => now - entryTime < LIVE_ENTRY_MS;
 
 /* ---------- live signals ---------- */
 

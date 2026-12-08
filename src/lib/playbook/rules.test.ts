@@ -20,11 +20,13 @@ vi.mock("./config", async (importOriginal) => {
     loggableSetupById: (id: string) => activeSetupById(id) ?? real.customSetup(id),
   };
 });
-import { accountById, customSetupId, loggableSetupById, lotUnits, PLAYBOOK_ACCOUNT, PLAYBOOK_ACCOUNTS, PLAYBOOK_SETUPS, setupById, type PlaybookAccount } from "./config";
+import { accountById, customSetupId, loggableSetupById, lotUnits, MAX_TRADES_PER_DAY, PLAYBOOK_ACCOUNT, PLAYBOOK_ACCOUNTS, PLAYBOOK_SETUPS, setupById, type PlaybookAccount } from "./config";
 import {
   accountStatus as accountStatusOn,
   adherence,
+  dayLocks,
   exposureKeys,
+  isLiveEntry,
   hardFailures,
   judgeSetup,
   minutesFromRollover,
@@ -51,7 +53,7 @@ const ACCOUNT: PlaybookAccount = {
   maxLossPct: 12,
   dailyLossPct: 4,
   targetPct: 10,
-  rules: { ...PLAYBOOK_ACCOUNT.rules, riskPctA: 0.5, riskPctB: 0.25, maxOpen: 4, dailyStopPct: 2, maxLossesPerDay: 99 },
+  rules: { ...PLAYBOOK_ACCOUNT.rules, riskPctA: 0.5, riskPctB: 0.25, maxOpen: 4, dailyStopPct: 2, maxLossesPerDay: 99, maxTradesPerDay: MAX_TRADES_PER_DAY },
   // Every setup at full share, so the generic rules below aren't scaled.
   setups: PLAYBOOK_SETUPS.map((s) => ({ id: s.id, riskScale: 1, why: "test" })),
 };
@@ -292,7 +294,7 @@ describe("pre-trade checks", () => {
     expect(status(preTradeChecks(plan(), [closed(-575, Date.UTC(2026, 10, 2))]), "floor")).toBe("fail");
   });
   it("warns, without breaking a rule, on chasing and rollover", () => {
-    const checks = preTradeChecks(plan({ entry: 3020, signalEntry: 3000, time: Date.UTC(2026, 10, 11, 21, 50) }), []);
+    const checks = preTradeChecks(plan({ entry: 3020, signalEntry: 3000, time: Date.UTC(2026, 10, 11, 22, 10) }), []);
     expect(status(checks, "chase")).toBe("warn");
     expect(status(checks, "rollover")).toBe("warn");
     expect(hardFailures(checks)).toEqual([]);
@@ -398,7 +400,7 @@ describe("the two prop accounts", () => {
   const pro = accountById("pro-5k")!;
   const FLEX_NAS = "sr-sweep-trendline:NAS100:1h"; // Flex's own
   const nas = { entry: 25_000, stop: 24_950, target: 25_150 };
-  const flexPlan = (over: Partial<TradePlan> = {}) => plan({ setupId: FLEX_NAS, ...nas, riskAmount: 50, ...over });
+  const flexPlan = (over: Partial<TradePlan> = {}) => plan({ setupId: FLEX_NAS, ...nas, riskAmount: 30, ...over });
   const proPlan = (over: Partial<TradePlan> = {}) => plan({ setupId: NAS_MACD, ...nas, riskAmount: 25, ...over });
   const lossOn = (account: PlaybookAccount, pnl: number, over: Partial<JournalEntry> = {}) => closed(pnl, NOON - 1000, { accountId: account.id, riskAmount: Math.abs(pnl), ...over });
 
@@ -409,9 +411,9 @@ describe("the two prop accounts", () => {
     const p = accountStatusOn([], NOON, pro);
     expect([p.floor, p.firmDailyLimit, p.targetBalance, p.ownDailyStop]).toEqual([4700, 150, 5300, 75]);
   });
-  it("risks $50/$25 on the Flex and $25 A-grade only on the Pro (both 0.5%)", () => {
-    expect(riskBudgetOn("ETHUSDT", "A", flex).amount).toBe(50);
-    expect(riskBudgetOn("ETHUSDT", "B", flex).amount).toBe(25);
+  it("risks $30/$15 on the Flex (0.3%) and $25 A-grade only on the Pro (0.5%)", () => {
+    expect(riskBudgetOn("ETHUSDT", "A", flex).amount).toBe(30);
+    expect(riskBudgetOn("ETHUSDT", "B", flex).amount).toBe(15);
     expect(riskBudgetOn("EURUSD", "B", flex).skip).toMatch(/0\.72/);
     expect(riskBudgetOn("ETHUSDT", "A", pro).amount).toBe(25);
     expect(riskBudgetOn("ETHUSDT", "B", pro).skip).toMatch(/A-grade trades only/);
@@ -423,7 +425,7 @@ describe("the two prop accounts", () => {
   it("takes an ungradedFullRisk setup at full risk though it has no grade", () => {
     const onFlex = { ...setupById(FLEX_NAS)!, ungradedFullRisk: true };
     const onPro = { ...setupById(NAS_MACD)!, ungradedFullRisk: true };
-    expect(riskBudgetOn("NAS100", null, flex, onFlex).amount).toBe(50);
+    expect(riskBudgetOn("NAS100", null, flex, onFlex).amount).toBe(30);
     expect(riskBudgetOn("NAS100", null, pro, onPro)).toMatchObject({ amount: 25, skip: null });
     // Other ungraded setups keep the B-grade rule.
     expect(riskBudgetOn("NAS100", null, pro).skip).toMatch(/A-grade trades only/);
@@ -445,11 +447,24 @@ describe("the two prop accounts", () => {
     expect(s.dailyStopHit).toBe(true);
     expect(check(preTradeChecksOn(flexPlan(), [lossOn(flex, -40), lossOn(flex, -40)], flex), "daily-stop")).toMatchObject({ status: "fail", detail: "2 losing trades today; you stop after 2" });
   });
-  it("caps the Flex at 2 trades a day; the Pro has no cap of its own", () => {
-    const two = [1, 2].map((i) => closed(1, NOON - i * 1000, { accountId: flex.id, entryTime: NOON - i * 2000 }));
-    expect(status(preTradeChecksOn(flexPlan(), two.slice(0, 1), flex), "account-trades")).toBe("pass");
-    expect(check(preTradeChecksOn(flexPlan(), two, flex), "account-trades")).toMatchObject({ status: "fail", detail: "2 of 2 trades taken today on this account" });
+  it("caps the Flex at 1 trade a day; the Pro has no cap of its own", () => {
+    const one = [closed(1, NOON - 1000, { accountId: flex.id, entryTime: NOON - 2000 })];
+    expect(status(preTradeChecksOn(flexPlan(), [], flex), "account-trades")).toBe("pass");
+    expect(check(preTradeChecksOn(flexPlan(), one, flex), "account-trades")).toMatchObject({ status: "fail", detail: "1 of 1 trades taken today on this account" });
     expect(preTradeChecksOn(proPlan(), [], pro).some((c) => c.id === "account-trades")).toBe(false);
+  });
+  it("takes no new trades from 18:00 platform time", () => {
+    // 15:59 UTC = 17:59 platform time in winter; 16:00 UTC = 18:00.
+    expect(status(preTradeChecksOn(proPlan({ time: Date.UTC(2026, 10, 11, 15, 59) }), [], pro), "late-entry")).toBe("pass");
+    expect(status(preTradeChecksOn(proPlan({ time: Date.UTC(2026, 10, 11, 16, 0) }), [], pro), "late-entry")).toBe("fail");
+  });
+  it("locks the day only on the rules that end it, and only for a trade entered now", () => {
+    const stopped = preTradeChecksOn(proPlan(), [lossOn(pro, -25)], pro);
+    expect(dayLocks(stopped).map((c) => c.id)).toEqual(["daily-stop"]);
+    // Oversized is a rule break, but not one that ends the day.
+    expect(dayLocks(preTradeChecksOn(proPlan({ riskAmount: 40 }), [], pro))).toEqual([]);
+    expect(isLiveEntry(NOON, NOON + 5 * 60_000)).toBe(true);
+    expect(isLiveEntry(NOON, NOON + 60 * 60_000)).toBe(false);
   });
   it("judges a trade logged afterwards as things stood at its entry", () => {
     const later = [lossOn(flex, -40, { exitTime: NOON + 1000 }), lossOn(flex, -40, { exitTime: NOON + 2000 })];
@@ -460,8 +475,8 @@ describe("the two prop accounts", () => {
   });
   it("stops the Pro after one loss, at the profit lock, and at 6 trades across accounts", () => {
     expect(accountStatusOn([lossOn(pro, -25)], NOON, pro).dailyStopHit).toBe(true);
-    expect(status(preTradeChecksOn(flexPlan(), [closed(150, NOON - 1000, { accountId: flex.id })], flex), "profit-lock")).toBe("fail"); // 3R at 0.5%
-    expect(status(preTradeChecksOn(flexPlan(), [closed(149, NOON - 1000, { accountId: flex.id })], flex), "profit-lock")).toBe("pass");
+    expect(status(preTradeChecksOn(flexPlan(), [closed(90, NOON - 1000, { accountId: flex.id })], flex), "profit-lock")).toBe("fail"); // 3R at 0.3%
+    expect(status(preTradeChecksOn(flexPlan(), [closed(89, NOON - 1000, { accountId: flex.id })], flex), "profit-lock")).toBe("pass");
     expect(status(preTradeChecksOn(proPlan(), [closed(75, NOON - 1000, { accountId: pro.id })], pro), "profit-lock")).toBe("fail"); // 3R at 0.5%
     expect(status(preTradeChecksOn(proPlan(), [closed(74, NOON - 1000, { accountId: pro.id })], pro), "profit-lock")).toBe("pass");
     const three = [1, 2, 3].map((i) => closed(1, NOON - i * 1000, { accountId: flex.id, entryTime: NOON - i * 2000 }));
@@ -498,22 +513,22 @@ describe("the two prop accounts", () => {
     const [f, p] = PLAYBOOK_ACCOUNTS.map((a) => a.setups.map((x) => x.id));
     expect(f.filter((id) => p.includes(id))).toEqual([]);
     const gbp = setupById("liquidity-reversal:GBPUSD:1h")!;
-    expect(riskBudgetOn("GBPUSD", "A", flex, gbp).amount).toBe(25);
+    expect(riskBudgetOn("GBPUSD", "A", flex, gbp).amount).toBe(15);
   });
   it("sizes the other setups at half risk, with a warning that breaks no rule", () => {
-    expect(riskBudgetOn("NAS100", "A", flex, setupById(NAS_MACD)!).amount).toBe(25);
+    expect(riskBudgetOn("NAS100", "A", flex, setupById(NAS_MACD)!).amount).toBe(15);
     expect(riskBudgetOn("NAS100", "A", pro, setupById(FLEX_NAS)!).amount).toBe(12.5);
-    const checks = preTradeChecksOn(flexPlan({ setupId: NAS_MACD, riskAmount: 25 }), [], flex);
+    const checks = preTradeChecksOn(flexPlan({ setupId: NAS_MACD, riskAmount: 15 }), [], flex);
     expect(checks.find((c) => c.id === "account-plan")).toMatchObject({ status: "warn", hard: false });
     expect(hardFailures(checks)).toEqual([]);
     // Full risk on an other setup is oversized.
-    expect(status(preTradeChecksOn(flexPlan({ setupId: NAS_MACD, riskAmount: 50 }), [], flex), "risk")).toBe("fail");
+    expect(status(preTradeChecksOn(flexPlan({ setupId: NAS_MACD, riskAmount: 30 }), [], flex), "risk")).toBe("fail");
     expect(status(preTradeChecksOn(flexPlan(), [], flex), "account-plan")).toBe("pass");
   });
   it("ranks the account's own setups ahead of the others, and marks which is which", () => {
     const row = (id: string) => ({ id, lastClose: 25_000, lastCloseTime: NOON, signal: { status: "new" as const, side: "LONG" as const, signalTime: NOON, entry: 25_000, stop: 24_950, target: 25_150, rr: 3, exitPrice: null, exitTime: null, rMultiple: null, grade: "A" as const } });
     const ranked = rankSignalsOn([row(NAS_MACD), row(FLEX_NAS)], [], NOON, flex);
-    expect(ranked.map((r) => [r.setup.id, r.inPlan, r.riskPct])).toEqual([[FLEX_NAS, true, 0.5], [NAS_MACD, false, 0.25]]);
+    expect(ranked.map((r) => [r.setup.id, r.inPlan, r.riskPct])).toEqual([[FLEX_NAS, true, 0.3], [NAS_MACD, false, 0.15]]);
     expect(ranked[1].tierReason).toMatch(/Not one of this account's setups/);
   });
 });

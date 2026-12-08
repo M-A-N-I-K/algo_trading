@@ -4,7 +4,7 @@ import { appError } from "@/lib/errors";
 import { loadFeedSpecs } from "@/lib/mt5/feed";
 import { accountById, lotUnits, MANUAL_CHECKS, MISTAKES, PLAYBOOK_ACCOUNTS, PLAYBOOK_SETUPS, loggableSetupById, setupById, type PlaybookAccount } from "./config";
 import { journalToEntry } from "./journalLink";
-import { accountStatus, adherence, hardFailures, preTradeChecks, scorecard, usdPerUnitMove, type AccountStatus, type Check, type JournalEntry } from "./rules";
+import { accountStatus, adherence, dayLocks, hardFailures, isLiveEntry, preTradeChecks, scorecard, usdPerUnitMove, type AccountStatus, type Check, type JournalEntry } from "./rules";
 
 // Database side of the playbook journal: loading entries, opening a trade
 // after checking it, closing it with the platform's P&L. The rules
@@ -220,6 +220,9 @@ export async function openTrade(userId: string, body: Body, now = Date.now()): P
     checks.push({ id: m.id, label: m.label, status: ok ? "pass" : "fail", detail: ok ? "Ticked before entry" : "Not ticked", hard: true });
   }
   const rulesFollowed = hardFailures(checks).length === 0;
+  const locks = dayLocks(checks);
+  if (locks.length > 0 && isLiveEntry(entryTime, now))
+    throw appError("FORBIDDEN", `Done for today on ${account.name}: ${locks.map((c) => c.detail).join("; ")}.`);
   const overrideReason = str(body, "overrideReason");
   if (!rulesFollowed && !overrideReason) return { checks, rulesFollowed };
 

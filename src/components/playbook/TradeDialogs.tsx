@@ -6,7 +6,7 @@ import { CheckCircle2, CircleAlert, CircleX } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button, Callout, Field, Segmented, SelectInput, TextArea, TextInput, money, signedNumber, toneClass } from "@/components/kit";
 import { CUSTOM_MARKETS, customSetupId, isCustomSetupId, lotUnits, loggableSetupById, MANUAL_CHECKS, MISTAKES, OTHER_SETUP_RISK_SCALE, PLAYBOOK_SETUPS, setupById, type PlaybookAccount } from "@/lib/playbook/config";
-import { hardFailures, inAccountPlan, pnlUsd, preTradeChecks, riskBudget, sizePosition, usdPerUnitMove, type Check, type Grade, type JournalEntry, type Side } from "@/lib/playbook/rules";
+import { dayLocks, hardFailures, inAccountPlan, isLiveEntry, pnlUsd, preTradeChecks, riskBudget, sizePosition, usdPerUnitMove, type Check, type Grade, type JournalEntry, type Side } from "@/lib/playbook/rules";
 import { roundTripCostPerUnitUsd } from "@/lib/costs/broker";
 import { fmtPrice } from "@/lib/plan/weeklyPlan";
 import { cn } from "@/lib/utils";
@@ -127,6 +127,8 @@ function PlanTradeForm({ defaults, entries, account, stoppedElsewhere, tradesEls
     return [...auto, ...manual];
   }, [setupId, side, g, e, s, t, riskAmount, defaults.signalEntry, time, entries, account, stoppedElsewhere, tradesElsewhere, ticked]);
   const broken = hardFailures(checks);
+  // A day-ending rule refuses a trade entered now; an earlier one can still be logged.
+  const locks = isLiveEntry(fromLocalInput(time), Date.now()) ? dayLocks(checks) : [];
 
   const save = useMutation({
     mutationFn: () =>
@@ -261,7 +263,11 @@ function PlanTradeForm({ defaults, entries, account, stoppedElsewhere, tradesEls
         <TextArea id="pb-notes" className="min-h-16" value={notes} onChange={(ev) => setNotes(ev.target.value)} />
       </Field>
 
-      {ready && broken.length > 0 && (
+      {locks.length > 0 ? (
+        <Callout tone="critical" title={`Done for today on ${account.name}`}>
+          <p>{locks.map((c) => c.detail).join(". ")}. New trades open again tomorrow. To log a trade you already took, set its entry time.</p>
+        </Callout>
+      ) : ready && broken.length > 0 && (
         <Callout tone="critical" title={`Breaks ${broken.length} rule${broken.length > 1 ? "s" : ""}: ${broken.map((b) => b.label.toLowerCase()).join(", ")}`}>
           <p className="mb-2">The best move is not to take it. If you already did, log it so the journal stays honest: it will count against your rule-following numbers.</p>
           <TextInput aria-label="Reason for taking it anyway" placeholder="Why you took it anyway" value={override} onChange={(ev) => setOverride(ev.target.value)} />
@@ -274,7 +280,7 @@ function PlanTradeForm({ defaults, entries, account, stoppedElsewhere, tradesEls
         <Button variant="ghost" onClick={onDone}>Cancel</Button>
         <Button
           variant={broken.length ? "danger" : "primary"}
-          disabled={!ready || save.isPending || (broken.length > 0 && override.trim() === "")}
+          disabled={!ready || save.isPending || locks.length > 0 || (broken.length > 0 && override.trim() === "")}
           onClick={() => save.mutate()}
         >
           {save.isPending ? "Saving…" : broken.length ? "Log as rule break" : "Log trade"}
