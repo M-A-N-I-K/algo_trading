@@ -4,11 +4,12 @@ import { join } from "node:path";
 import type { OHLC } from "../indicators/utils";
 import { roundTripCostPerUnitUsd } from "../lib/costs/broker";
 import { SERVER_TIME_ZONE } from "../lib/mt5/report";
-import { parseMt5Bars } from "./mt5Bars";
+import { parseMt5Bars, resampleBars } from "./mt5Bars";
 import { findSvpTrades, type SvpEntry, type SvpOptions, type SvpTarget } from "../strategies/volumeProfile";
 
 // Volume-profile fade (sell VAH, buy VAL) on the MT5 bar exports, Jan 2020 – Nov 2026.
-//   npx tsx src/backtest/svpRun.ts
+//   npx tsx src/backtest/svpRun.ts          intraday: trades close at the session's end
+//   SVP_MODE=swing npx tsx src/backtest/svpRun.ts   weekly/monthly profiles, held for days
 // Costs: the broker's round trip (spread + commission) is taken off every trade in R.
 
 const DIR = process.env.MT5_EXPORT_DIR ??
@@ -18,6 +19,7 @@ const files = readdirSync(DIR);
 const cache = new Map<string, OHLC[]>();
 function load(symbol: string, interval: string): OHLC[] {
   const key = `${symbol}${interval}`;
+  if (!cache.has(key) && interval === "1d") cache.set(key, resampleBars(load(symbol, "1h"), "1d"));
   if (!cache.has(key)) {
     const f = files.find((n) => n.startsWith(`${symbol}_${TF[interval]}_`) && n.endsWith(".csv"));
     if (!f) throw new Error(`no ${symbol} ${interval} export`);
@@ -41,18 +43,31 @@ const serverWeek = (t: number) => {
   return d.toISOString().slice(0, 10);
 };
 
+const serverMonth = (t: number) => serverDay(t).slice(0, 7);
+const SWING = process.env.SVP_MODE === "swing";
+
 const MARKETS = ["XAUUSD", "BTCUSD", "NDX100"];
 const TARGETS: SvpTarget[] = [1, 1.5, 2, 3, 4, "poc", "opposite"];
-const SETUPS: { name: string; profileTf: string; tf: string; session: (t: number) => string }[] = [
+type Setup = { name: string; profileTf: string; tf: string; session: (t: number) => string; maxHoldBars?: number };
+const SWING_SETUPS: Setup[] = [
+  { name: "week 4h close@end", profileTf: "1h", tf: "4h", session: serverWeek },
+  { name: "week 4h hold10d", profileTf: "1h", tf: "4h", session: serverWeek, maxHoldBars: 60 },
+  { name: "week 1d hold10d", profileTf: "1h", tf: "1d", session: serverWeek, maxHoldBars: 10 },
+  { name: "month 4h hold20d", profileTf: "4h", tf: "4h", session: serverMonth, maxHoldBars: 120 },
+  { name: "month 1d hold20d", profileTf: "4h", tf: "1d", session: serverMonth, maxHoldBars: 20 },
+  { name: "month 1d close@end", profileTf: "4h", tf: "1d", session: serverMonth },
+];
+const INTRADAY_SETUPS: Setup[] = [
   { name: "day 5m", profileTf: "5m", tf: "5m", session: serverDay },
   { name: "day 15m", profileTf: "5m", tf: "15m", session: serverDay },
   { name: "day 1h", profileTf: "5m", tf: "1h", session: serverDay },
   { name: "week 1h", profileTf: "1h", tf: "1h", session: serverWeek },
   { name: "week 4h", profileTf: "1h", tf: "4h", session: serverWeek },
 ];
+const SETUPS = SWING ? SWING_SETUPS : INTRADAY_SETUPS;
 const FILTERS: [string, Partial<SvpOptions>][] = [["all", {}], ["openIn", { openInside: true }]];
 // 18:00–21:00 IST is 12:30–15:30 UTC; the nearest whole hours.
-if (process.env.SVP_WINDOW) FILTERS.push(["18-21IST", { hours: [12, 16] }]);
+if (process.env.SVP_WINDOW && !SWING) FILTERS.push(["18-21IST", { hours: [12, 16] }]);
 
 const sum = (a: number[]) => a.reduce((s, r) => s + r, 0);
 const pf = (rs: number[]) => { const w = sum(rs.filter((r) => r > 0)), l = -sum(rs.filter((r) => r < 0)); return l === 0 ? Infinity : w / l; };
@@ -65,7 +80,7 @@ for (const s of SETUPS) for (const entry of ["limit", "rejection"] as SvpEntry[]
   const all: { t: number; g: number; r: number }[] = [];
   const perMkt: string[] = [];
   for (const m of MARKETS) {
-    const trades = findSvpTrades(load(m, s.profileTf), load(m, s.tf), s.session, { entry, target, ...fOpt })
+    const trades = findSvpTrades(load(m, s.profileTf), load(m, s.tf), s.session, { entry, target, maxHoldBars: s.maxHoldBars, ...fOpt })
       // A stop tighter than the round-trip cost can't be traded.
       .map((t) => ({ t: t.entryTime, g: t.r, r: t.r -roundTripCostPerUnitUsd(m, t.entry).total / Math.abs(t.entry - t.stop), risk: Math.abs(t.entry - t.stop), cost: roundTripCostPerUnitUsd(m, t.entry).total }))
       .filter((t) => t.risk > 2 * t.cost);
@@ -87,10 +102,10 @@ for (const s of SETUPS) for (const entry of ["limit", "rejection"] as SvpEntry[]
     yearsUp: `${Object.values(years).filter((v) => v > 0).length}/${Object.keys(years).length}`, maxDd: dd,
   });
   const r = rows[rows.length - 1];
-  console.log(`${r.label.padEnd(34)} n ${String(r.n).padStart(5)} win ${f(r.win * 100, 0).padStart(3)}% PF ${f(r.pf).padStart(5)} gross ${f(sum(all.map((t) => t.g)) / (all.length || 1), 3).padStart(6)}R net ${f(r.avg, 3).padStart(6)}R total ${f(r.total, 0).padStart(6)}R dd ${f(r.maxDd, 0).padStart(4)}R  20-23 ${f(r.first, 3).padStart(6)} 24-26 ${f(r.second, 3).padStart(6)} yrs ${r.yearsUp}  ${r.perMkt}`);
+  console.log(`${r.label.padEnd(40)} n ${String(r.n).padStart(5)} win ${f(r.win * 100, 0).padStart(3)}% PF ${f(r.pf).padStart(5)} gross ${f(sum(all.map((t) => t.g)) / (all.length || 1), 3).padStart(6)}R net ${f(r.avg, 3).padStart(6)}R total ${f(r.total, 0).padStart(6)}R dd ${f(r.maxDd, 0).padStart(4)}R  20-23 ${f(r.first, 3).padStart(6)} 24-26 ${f(r.second, 3).padStart(6)} yrs ${r.yearsUp}  ${r.perMkt}`);
 }
 
 console.log("\n== Best 12 by net R per trade (at least 150 trades)");
-for (const r of rows.filter((r) => r.n >= 150).sort((a, b) => b.avg - a.avg).slice(0, 12))
-  console.log(`${r.label.padEnd(34)} n ${String(r.n).padStart(5)} PF ${f(r.pf)} net ${f(r.avg, 3)}R  20-23 ${f(r.first, 3)} 24-26 ${f(r.second, 3)} yrs ${r.yearsUp}  ${r.perMkt}`);
+for (const r of rows.filter((r) => r.n >= (SWING ? 100 : 150)).sort((a, b) => b.avg - a.avg).slice(0, 12))
+  console.log(`${r.label.padEnd(40)} n ${String(r.n).padStart(5)} PF ${f(r.pf)} net ${f(r.avg, 3)}R  20-23 ${f(r.first, 3)} 24-26 ${f(r.second, 3)} yrs ${r.yearsUp}  ${r.perMkt}`);
 console.log(`\n${rows.filter((r) => r.avg > 0).length}/${rows.length} variants positive after costs`);

@@ -39,6 +39,15 @@ describe("findSvpTrades", () => {
     expect(t.r).toBe(-1);
   });
 
+  it("holds a swing trade into the next session with maxHoldBars", () => {
+    const p = volumeProfile(day0)!;
+    const day1 = [bar(D, 100, 100.5, 99.5, 100), bar(D + H, 100, p.vah, 100, p.vah - 0.05)];
+    const day2 = [bar(2 * D, 100, 100.3, 90, 91)];
+    const short = (o: object) => findSvpTrades(day0, [...day1, ...day2], session, { entry: "limit", target: 1, ...o }).filter((x) => x.side === "SHORT")[0];
+    expect(short({}).r).toBeLessThan(1); // closed at the end of day 1
+    expect(short({ maxHoldBars: 5 }).r).toBe(1);
+  });
+
   it("waits for a close back inside on the rejection model", () => {
     const p = volumeProfile(day0)!;
     const day1 = [bar(D, 100, 100.5, 99.5, 100), bar(D + H, 100, p.vah + 1, 99.8, p.vah - 0.2), bar(D + 2 * H, p.vah - 0.2, p.vah, 90, 91)];

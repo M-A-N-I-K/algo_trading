@@ -50,6 +50,8 @@ export interface SvpOptions {
   openInside?: boolean;
   /** UTC hours [from, to) in which a new trade may start. */
   hours?: [number, number];
+  /** Swing: hold up to this many entry bars past the session's end instead of closing at it. */
+  maxHoldBars?: number;
 }
 
 export interface SvpTrade { side: "LONG" | "SHORT"; entry: number; stop: number; target: number; r: number; entryTime: number; exitTime: number; day: string }
@@ -58,7 +60,8 @@ export interface SvpTrade { side: "LONG" | "SHORT"; entry: number; stop: number;
  * `profileBars` (any fine timeframe) build each session's profile; `bars` (the
  * entry timeframe) trade the next session. `sessionOf` names a bar's session.
  * One trade per side per session; anything still open at the session's end
- * closes at its last bar. If a bar touches both stop and target, the stop wins.
+ * closes at its last bar, or with `maxHoldBars` after that many bars.
+ * If a bar touches both stop and target, the stop wins.
  */
 export function findSvpTrades(profileBars: OHLC[], bars: OHLC[], sessionOf: (t: number) => string, o: SvpOptions): SvpTrade[] {
   const group = (bs: OHLC[]) => {
@@ -67,7 +70,9 @@ export function findSvpTrades(profileBars: OHLC[], bars: OHLC[], sessionOf: (t: 
     return m;
   };
   const prof = group(profileBars);
-  const days = group(bars);
+  // Each session as an index range into `bars`, so a swing trade can run on past it.
+  const days = new Map<string, [number, number]>();
+  bars.forEach((b, i) => { const k = sessionOf(b.openTime); const r = days.get(k); if (r) r[1] = i + 1; else days.set(k, [i, i + 1]); });
   // Session keys sort in time order (ISO dates); each session trades the last profiled one before it.
   const profKeys = [...prof.keys()].sort();
   const out: SvpTrade[] = [];
@@ -76,26 +81,26 @@ export function findSvpTrades(profileBars: OHLC[], bars: OHLC[], sessionOf: (t: 
     while (k + 1 < profKeys.length && profKeys[k + 1] < key) k++;
     if (k < 0) continue;
     const p = volumeProfile(prof.get(profKeys[k])!);
-    const day = days.get(key)!;
+    const [from, to] = days.get(key)!;
     if (!p || p.vah - p.val <= 0) continue;
-    if (o.openInside && !(day[0].open > p.val && day[0].open < p.vah)) continue;
+    if (o.openInside && !(bars[from].open > p.val && bars[from].open < p.vah)) continue;
     const width = p.vah - p.val;
     for (const side of ["SHORT", "LONG"] as const) {
-      const t = trade(day, p, width, side, o);
+      const t = trade(bars, from, to, p, width, side, o);
       if (t) out.push({ ...t, day: key });
     }
   }
   return out.sort((a, b) => a.entryTime - b.entryTime);
 }
 
-function trade(day: OHLC[], p: Profile, width: number, side: "LONG" | "SHORT", o: SvpOptions): Omit<SvpTrade, "day"> | null {
+function trade(bars: OHLC[], from: number, to: number, p: Profile, width: number, side: "LONG" | "SHORT", o: SvpOptions): Omit<SvpTrade, "day"> | null {
   const short = side === "SHORT";
   const level = short ? p.vah : p.val;
   const okHour = (t: number) => !o.hours || (new Date(t).getUTCHours() >= o.hours[0] && new Date(t).getUTCHours() < o.hours[1]);
   // Price must start on the value-area side of the level, so a session that opens above VAH doesn't fill at once.
-  let armed = short ? day[0].open < level : day[0].open > level;
-  for (let i = 0; i < day.length; i++) {
-    const b = day[i];
+  let armed = short ? bars[from].open < level : bars[from].open > level;
+  for (let i = from; i < to; i++) {
+    const b = bars[i];
     const through = short ? b.high >= level : b.low <= level;
     if (!armed) { armed = short ? b.close < level : b.close > level; continue; }
     if (!through || !okHour(b.openTime)) continue;
@@ -108,7 +113,7 @@ function trade(day: OHLC[], p: Profile, width: number, side: "LONG" | "SHORT", o
       start = i; // the fill bar can stop out, but not reach the target
     } else {
       if (short ? b.close >= level : b.close <= level) continue;
-      if (i + 1 >= day.length) return null;
+      if (i + 1 >= to) return null;
       entry = b.close;
       stop = short ? b.high : b.low;
       start = i + 1;
@@ -118,13 +123,15 @@ function trade(day: OHLC[], p: Profile, width: number, side: "LONG" | "SHORT", o
     const target = o.target === "poc" ? p.poc : o.target === "opposite" ? (short ? p.val : p.vah) : short ? entry - risk * o.target : entry + risk * o.target;
     if (short ? target >= entry : target <= entry) return null;
     const rOf = (px: number) => (short ? entry - px : px - entry) / risk;
-    for (let j = start; j < day.length; j++) {
-      const c = day[j];
+    const end = o.maxHoldBars ? Math.min(bars.length, i + 1 + o.maxHoldBars) : to;
+    if (start >= end) return null;
+    for (let j = start; j < end; j++) {
+      const c = bars[j];
       if (short ? c.high >= stop : c.low <= stop) return { side, entry, stop, target, r: -1, entryTime: b.openTime, exitTime: c.closeTime };
       if (j === i && o.entry === "limit") continue;
       if (short ? c.low <= target : c.high >= target) return { side, entry, stop, target, r: rOf(target), entryTime: b.openTime, exitTime: c.closeTime };
     }
-    const last = day[day.length - 1];
+    const last = bars[end - 1];
     return { side, entry, stop, target, r: rOf(last.close), entryTime: b.openTime, exitTime: last.closeTime };
   }
   return null;
